@@ -86,6 +86,11 @@ export function Inspector({ ed, analyse }: { ed: Editor; analyse: (r: [number, n
   const some = sel.length ? sel : all;
   const mean = (f: (n: Note) => number) => (some.length ? Math.round(some.reduce((s, n) => s + f(n), 0) / some.length) : 0);
   const ids = () => ed.scope();
+  const level = (kind: "breath" | "sibilant") => {
+    const v = (ed.project!.noises ?? []).filter((z) => z.kind === kind);
+    return { n: v.length, gain: v.length ? Math.round(v.reduce((s, z) => s + (z.gain ?? 0), 0) / v.length) : 0 };
+  };
+  const [air, hiss] = [level("breath"), level("sibilant")];
   const quantise = (track: Partial<typeof t>): Cmd => ({ op: "many", list: [ed.trackCmd(track), { op: "timeQuantize", ids: ids() }] });
   const head =
     sel.length === 0 ? tr("Aucune note sélectionnée") : sel.length === all.length ? tr("Toutes les notes sélectionnées ({0})", all.length) : sel.length === 1 ? tr("Une note sélectionnée") : tr("{0} notes sélectionnées", sel.length);
@@ -140,6 +145,20 @@ export function Inspector({ ed, analyse }: { ed: Editor; analyse: (r: [number, n
       </section>
       <section>
         <Slider ed={ed} id="C-28" label={tr("Gain")} value={mean((n) => n.gain)} min={-30} max={30} rest={0} cmd={(v) => ({ op: "param", ids: ids(), name: "gain", to: v })} />
+      </section>
+      <section title={tr("La correction n'y touche pas. Chacun se règle aussi seul, en le tirant dans la bande du bas.")}>
+        <h3>{tr("Souffles et sifflantes")}</h3>
+        {ed.project!.noises ? (
+          <>
+            {air.n > 0 && <Slider ed={ed} id="C-37" label={tr("Souffles ({0})", air.n)} value={air.gain} min={-30} max={30} rest={0} cmd={(v) => ed.noiseCmd({ kind: "breath" }, { to: v })} />}
+            {hiss.n > 0 && <Slider ed={ed} id="C-38" label={tr("Sifflantes ({0})", hiss.n)} value={hiss.gain} min={-30} max={30} rest={0} cmd={(v) => ed.noiseCmd({ kind: "sibilant" }, { to: v })} />}
+            {air.n + hiss.n === 0 && <span>{tr("Aucun dans cette prise")}</span>}
+          </>
+        ) : (
+          <button data-id="C-39" onClick={() => void ed.edit({ op: "findNoises" })}>
+            {tr("Les repérer")}
+          </button>
+        )}
       </section>
       <details>
         <summary>{tr("Piste")}</summary>

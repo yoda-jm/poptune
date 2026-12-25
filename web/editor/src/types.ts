@@ -16,6 +16,13 @@ export interface Note {
   formant: number;
   corr: number;
 }
+/** A breath or a sibilant, in samples of the source. */
+export interface Noise {
+  start: number;
+  len: number;
+  kind: "breath" | "sibilant";
+  gain?: number;
+}
 export interface Track {
   formantTrack: number;
   formantShift: number;
@@ -36,11 +43,15 @@ export interface Project {
   audio: { path: string; sha256: string; rate: number; frames: number };
   track: Track;
   notes: Note[];
+  /** absent: not looked for yet */
+  noises?: Noise[];
   nextId: number;
 }
 export interface View {
   project: Project;
   curve: (number | null)[];
+  /** where each noise sounds */
+  noises: [number, number][];
   undo: number;
   redo: number;
   dirty: [number, number] | null;

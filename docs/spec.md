@@ -182,6 +182,7 @@ project.json
               scaleRoot: null | 0..11, scale: "<id>", timeQuantize: "off" | "<grid id>", strength: 0..100,
               snap: "<id>" }
   notes:    [ Note ]              sorted by start, never overlapping
+  noises:   [ { start, len, kind: "breath" | "sibilant", gain } ]   samples of the source, dB; absent: never looked for
 ```
 
 | Note field | Type, unit | Default | Meaning |
@@ -397,6 +398,10 @@ Not present: the automation button, the Track / File / Smart Tempo tabs (7.1).
 | C-32 | Formant Shift | `track.formantShift` (5.4), added to every note's own | -100..+100, 0 [O] | 1 step | [A] name; units [?] Q-14 |
 | C-33 | Formants pop-up | "Process always" / "Keep Unvoiced Formants" (5.4) | Keep Unvoiced [O] | 1 step | [A]; default [?] |
 | C-34 | Tempo, meter, first beat [O] | `bpm`, `meter`, `firstBeat`: the grid of the ruler, snap, quantise and MIDI export. Logic takes them from the project | 120, 4/4, 0 | 1 step | [O] |
+| C-37 | Breaths slider [O] | Sets the level of every breath. Shows the common value, or the rounded mean | -30..+30 dB, 0, step 1 | value at the right | 1 step per drag | ours |
+| C-38 | Sibilants slider [O] | The same for the sibilants (s, ch, f, t...) | -30..+30 dB, 0 | same | same | ours |
+| C-39 | Find them [O] | In a project made before 2026-12-25: looks for them. The notes do not change | - | - | 1 step | ours |
+| C-39b | Strip at the bottom [O] | One box per breath (amber) or sibilant (blue). Drag up or down: its level, 4 pixels per dB. Double-click: 0 dB | -30..+30 dB | "Breath n dB" | 1 step | after PitchNet's breath notes |
 | C-36 | Method [O] | `track.engine` (5.6): "PopTune (PSOLA)" or "WORLD" | psola | 1 step | ours |
 | C-35 | Voice range [O] | `fmin`, `fmax` of the detector; changing it analyses again | 60..1100 Hz (as `flex.ts` without a score) | 1 step | [O] |
 
@@ -610,7 +615,13 @@ at 44.1 and 48 kHz, levels -6 and -30 dBFS, with and without pink noise at 30 dB
 | T-D5 | Melody of 12 notes, 300 ms each, 20 ms gaps | 12 notes; starts within 10 ms; pitches within 5 cents |
 | T-D6 | The same note sung three times, separated by 6 dB dips of 40 ms | 3 notes |
 | T-D7 | Two notes a tone apart joined by a 60 ms glide | 2 notes, first has `slur`, boundary within 20 ms of the glide's middle |
-| T-D8 | Fixtures T-D5..T-D7 through `flex.ts` and through the core | same number of notes, starts within one frame, pitches within 3 cents |
+| T-D8 | A held note with an "n" in the middle, the level moving by less than 3 dB | 2 notes, the second within 30 ms of the "n"'s end |
+| T-D9 | A held note with a slow dip of 4 dB | 1 note |
+| T-N1 | A sung phrase with an "s" and a breath | found, named, edges within 30 ms; none in silence nor in a voice alone |
+| T-N2 | The same, notes up by 3 semitones, both engines | breath and "s" identical to the source, but for 23 ms at each edge |
+| T-N3 | Level of the breaths | only they change, by that level; undone as any edit |
+| T-N4 | A project saved without them | same sound, same file, until `findNoises` |
+| T-D10 | Fixtures T-D5..T-D7 through `flex.ts` and through the core | same number of notes, starts within one frame, pitches within 3 cents |
 | T-M1 | 10 000 random command sequences on a synthetic project (seeded) | invariants of section 3 always hold; undo of all commands restores the first project byte for byte |
 | T-M2 | Each formula of section 5 on hand-computed cases (normalise, perfect pitch, correction at 0, 50, 100, drift ramps, transition smoothstep, formant units) | exact to 1e-9 |
 | T-M3 | Split then join; join then split at the same place | sound unchanged (null), parameters as section 6.5 |
@@ -681,17 +692,17 @@ better than chance on a page of 12 (at most 8 right out of 12) or rates it "same
 
 ### 9.6 State on 2026-12-25
 
-Built: the core, the command line, the browser build, the editor, 9.1 except T-D8, T-A1..T-A3, T-A5..T-A11, T-A13, T-A14
+Built: the core, the command line, the browser build, the editor, 9.1 except T-D10, T-A1..T-A3, T-A5..T-A11, T-A13, T-A14
 (synthetic), T-A4, T-A10..T-A12 on the two reference files (`tools/quality.py`), 9.4 in a real Chromium instead of Node.
 
 Against Logic (`tools/ref_logic.py`, one bass and five soprano files; the segmentation constants were tuned on four of them):
 
 | Test | Bass | Sopranos | Target |
 | --- | --- | --- | --- |
-| T-L1 | **0.81** | **0.85 to 0.92** | 0.84 / 0.90 |
-| T-L2 | 0.60 | 0.69 to 0.76 | 0.55 |
-| T-L3 | 195 / 212 | within 5 to 12 % | 10 % |
-| T-L4 | **0.93** | **0.94 to 0.97** | 0.96 |
+| T-L1 | **0.83** | **0.88** to 0.94 | 0.84 / 0.90 |
+| T-L2 | 0.76 | 0.77 to 0.85 | 0.55 |
+| T-L3 | 206 / 212 | within 6 to 12 % | 10 % |
+| T-L4 | **0.94** | **0.92** to 0.97 | 0.96 |
 | T-L5 | 3.6 cents, 98.8 % | 2 cents, 98.7 to 99.2 % | 5 / 3 cents, 95 / 98 % |
 | T-L6 | 100 % | **98.3 to 98.9 %** | 99 % |
 | T-L8 | **12.6 %** (quiet tails; not drawn) | 0.9 to 2.8 % | 5 % |

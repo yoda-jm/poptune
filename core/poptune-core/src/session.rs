@@ -5,7 +5,7 @@ use crate::curve;
 use crate::dsp::Reader;
 use crate::model::*;
 use crate::psola::{prepare, Prepared};
-use crate::synth::{self, Grain, Plan};
+use crate::synth::{self, Gain, Grain, Plan};
 use crate::timemap::TimeMap;
 use crate::world::World;
 use serde::{Deserialize, Serialize};
@@ -18,9 +18,14 @@ struct Patch {
     put: Vec<Note>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     track: Option<Track>,
+    /// the breaths and sibilants, when they are not the same (the inner None: not looked for yet)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    noises: Option<Noises>,
     #[serde(rename = "nextId")]
     next_id: u32,
 }
+/// A list of one, so that "not looked for" survives JSON.
+type Noises = (Option<Vec<Noise>>,);
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct History {
@@ -38,6 +43,7 @@ fn patch(from: &Project, to: &Project) -> Patch {
         del: changed(to, from).into_iter().map(|n| n.id).collect(),
         put: changed(from, to),
         track: (from.track != to.track).then(|| to.track.clone()),
+        noises: (from.noises != to.noises).then(|| (to.noises.clone(),)),
         next_id: to.next_id,
     }
 }
@@ -49,16 +55,25 @@ impl Patch {
         if let Some(t) = &self.track {
             p.track = t.clone();
         }
+        if let Some(z) = &self.noises {
+            p.noises = z.0.clone();
+        }
         p.next_id = self.next_id;
     }
+}
+
+/// Where the breaths and sibilants sound in the output: they move with what is around them.
+fn heard<'a>(p: &'a Project, map: &'a TimeMap) -> impl Iterator<Item = (i64, i64)> + 'a {
+    let out = |t: i64| crate::dsp::round_up(map.out(t as f64)) as i64;
+    p.noises.iter().flatten().map(move |z| (out(z.start), out(z.start + z.len)))
 }
 
 struct Ready {
     map: TimeMap,
     curves: curve::Curves,
     plan: Plan,
-    /// notes with a gain, as the renderer sees them
-    gains: Vec<(i64, i64, f64)>,
+    /// what has a gain, in output time: the notes, the breaths and sibilants
+    gains: [Vec<Gain>; 2],
 }
 
 pub struct Session {
@@ -73,14 +88,25 @@ pub struct Session {
     world: World,
     ready: Option<Ready>,
     /// what the caller of `dirty` has heard of
-    heard: Option<(Vec<Grain>, Vec<(i64, i64, f64)>)>,
+    heard: Option<(Vec<Grain>, [Vec<Gain>; 2])>,
 }
 
 impl Session {
     pub fn new(pcm: Vec<f32>, rate: u32, fmin: Option<f64>, fmax: Option<f64>) -> Session {
         let a = crate::analyse(&pcm, rate, fmin, fmax);
         let p = Project::from_analysis(&a, pcm.len());
-        Session::open(pcm, a, p, History::default())
+        Session::fresh(pcm, a, p)
+    }
+    /// A new project: its breaths and sibilants are looked for.
+    pub fn fresh(pcm: Vec<f32>, analysis: Analysis, project: Project) -> Session {
+        let mut s = Session::open(pcm, analysis, project, History::default());
+        s.find_noises();
+        s
+    }
+    fn find_noises(&mut self) {
+        if self.project.noises.is_none() {
+            self.project.noises = Some(crate::noise::find(&self.pcm, &self.analysis, &self.prep.class));
+        }
     }
     pub fn open(pcm: Vec<f32>, analysis: Analysis, mut project: Project, history: History) -> Session {
         project.audio.frames = pcm.len();
@@ -106,14 +132,19 @@ impl Session {
     }
     pub fn preview(&mut self, c: &Command) -> Result<(), String> {
         let mut p = self.base.as_ref().unwrap_or(&self.project).clone();
-        command::apply(&mut p, &self.analysis, c)?;
-        self.project = p;
+        if *c == Command::FindNoises {
+            self.project = p;
+            self.find_noises();
+        } else {
+            command::apply(&mut p, &self.analysis, c)?;
+            self.project = p;
+        }
         self.ready = None;
         Ok(())
     }
     pub fn commit(&mut self) -> bool {
         let Some(base) = self.base.take() else { return false };
-        if base.notes == self.project.notes && base.track == self.project.track {
+        if base.notes == self.project.notes && base.track == self.project.track && base.noises == self.project.noises {
             self.project = base;
             return false;
         }
@@ -157,7 +188,9 @@ impl Session {
             let map = TimeMap::new(p, prep, a.hop);
             let curves = curve::curves(a, p, &map);
             let plan = synth::plan(prep, &map, &curves, p.track.formants == "always", p.track.engine == "world");
-            let gains = p.notes.iter().filter(|n| n.gain != 0.0).map(|n| (n.start, n.end(), n.gain)).collect();
+            let notes = p.notes.iter().filter(|n| n.gain != 0.0).map(|n| (n.start, n.end(), n.gain)).collect();
+            let noises = heard(p, &map).zip(p.noises.iter().flatten()).filter(|(_, z)| z.gain != 0.0).map(|((a, b), z)| (a, b, z.gain)).collect();
+            let gains = [notes, noises];
             Ready { map, curves, plan, gains }
         })
     }
@@ -183,10 +216,12 @@ impl Session {
             }
         }
         let half = 0.005 * self.analysis.rate as f64;
-        for (x, y) in [(&old.1, gains), (gains, &old.1)] {
-            for g in x.iter().filter(|g| !y.contains(g)) {
-                a = a.min(g.0 as f64 - half);
-                b = b.max(g.1 as f64 + half);
+        for (old, new) in old.1.iter().zip(gains) {
+            for (x, y) in [(old, new), (new, old)] {
+                for g in x.iter().filter(|g| !y.contains(g)) {
+                    a = a.min(g.0 as f64 - half);
+                    b = b.max(g.1 as f64 + half);
+                }
             }
         }
         let (a, b) = (a.max(0.0) as usize, (b.max(0.0) as usize + 2).min(n));
@@ -196,7 +231,7 @@ impl Session {
     pub fn render(&mut self, a: usize, b: usize) -> Vec<f32> {
         self.ready();
         let r = self.ready.as_ref().unwrap();
-        synth::render(&self.pcm, &self.project, &self.prep, &r.plan, &self.reader, &mut self.world, a, b)
+        synth::render(&self.pcm, &self.project, &self.prep, &r.plan, [&r.gains[0], &r.gains[1]], &self.reader, &mut self.world, a, b)
     }
     pub fn render_all(&mut self) -> Vec<f32> {
         self.render(0, self.pcm.len())
@@ -213,6 +248,11 @@ impl Session {
         let hop = self.analysis.hop as f64;
         let r = self.ready();
         (0..n).map(|k| r.map.src(k as f64 * hop)).collect()
+    }
+    /// Start and end in the output of each of `project.noises`.
+    pub fn noise_spans(&mut self) -> Vec<(i64, i64)> {
+        self.ready();
+        heard(&self.project, &self.ready.as_ref().unwrap().map).collect()
     }
     pub fn snap(&self, id: &str, t: f64) -> f64 {
         command::snap(&self.project.track, self.analysis.rate as f64, id, t)

@@ -31,6 +31,10 @@ const TEXT: Color32 = c(0xc9d6d3);
 const DIM: Color32 = c(0x7f918d);
 const HEAD_LINE: Color32 = c(0xf4f7f6);
 const WARN: Color32 = c(0xffb35e);
+const BREATH: Color32 = c(0xd9a45b);
+const SIBILANT: Color32 = c(0x7f9fe8);
+/// height of the strip of the breaths and sibilants, at the bottom
+const STRIP: f32 = 15.0;
 
 const KEYS: f32 = 46.0;
 const RULER: f32 = 24.0;
@@ -93,6 +97,8 @@ enum Drag {
     Draw { from: Pos2 },
     Spot { id: String, spot: Spot, sum: f64 },
     Edge { id: String, left: bool, from: Pos2, at: i64 },
+    /// a breath or a sibilant: its place in the source
+    Noise { at: i64, sum: f64 },
     Body { id: String, from: Pos2, at: i64, along_x: Option<bool>, alone: bool, moved: bool },
 }
 
@@ -343,6 +349,25 @@ impl Ui {
         }
         u.add_space(6.0);
         self.slider(u, s, self.tr("Gain (dB)", "Gain (dB)"), mean(&|n| n.gain), -30.0..=30.0, 0.0, |x| Command::Param { ids: ids.clone(), name: "gain".into(), by: 0.0, to: Some(x) });
+        match &v.noises {
+            None => {
+                if u.button(self.tr("Repérer souffles et sifflantes", "Find breaths and sibilants")).clicked() {
+                    s.send(Msg::Edit(Command::FindNoises));
+                }
+            }
+            Some(list) if list.is_empty() => {
+                u.label(RichText::new(self.tr("Ni souffle ni sifflante trouvés", "No breath or sibilant found")).size(12.0).color(DIM));
+            }
+            Some(list) => {
+                for (kind, name) in [("breath", self.tr("Souffles (dB)", "Breaths (dB)")), ("sibilant", self.tr("Sifflantes (dB)", "Sibilants (dB)"))] {
+                    let g: Vec<f64> = list.iter().filter(|z| z.kind == kind).map(|z| z.gain).collect();
+                    if !g.is_empty() {
+                        let mean = (g.iter().sum::<f64>() / g.len() as f64).round();
+                        self.slider(u, s, name, mean, -30.0..=30.0, 0.0, |x| Command::Noise { kind: Some(kind.into()), at: None, by: 0.0, to: Some(x) });
+                    }
+                }
+            }
+        }
         u.add_space(8.0);
         u.separator();
         let t = v.track.clone();
@@ -519,6 +544,15 @@ impl Ui {
         near
     }
 
+    /// The breath or sibilant under a point of the strip.
+    fn noise(&self, r: Rect, v: &View, p: Pos2) -> Option<usize> {
+        if p.y < r.bottom() - STRIP || p.y >= r.bottom() {
+            return None;
+        }
+        let x = |t: i64| self.x(r, t as f64);
+        v.noise_spans.iter().position(|&(a, b)| p.x >= x(a) - 2.0 && p.x < x(b).max(x(a) + 6.0))
+    }
+
     fn step(&self, t: &Track, rate: f64) -> (f64, f64, f64) {
         let q = 60.0 / t.bpm.max(1.0) * rate;
         let beat = q * 4.0 / t.meter[1].max(1) as f64;
@@ -676,6 +710,25 @@ impl Ui {
                 g.circle(q, 4.0, if held || over { LIGHT } else { c(0x1c4a44) }, Stroke::new(1.2f32, SEL));
             }
         }
+        let over = hover.and_then(|h| self.noise(r, v, h));
+        for (i, (z, &(a, b))) in v.noises.iter().flatten().zip(&v.noise_spans).enumerate() {
+            if (b as f64) < t0 || a as f64 > t1 {
+                continue;
+            }
+            let col = if z.kind == "breath" { BREATH } else { SIBILANT };
+            let x = self.x(r, a as f64);
+            let x1 = self.x(r, b as f64).max(x + 2.0);
+            let y = inner.bottom() - STRIP;
+            g.rect_filled(Rect::from_min_max(pos2(x, inner.top()), pos2(x1, y)), 0.0, col.gamma_multiply(0.1));
+            let held = match &self.drag {
+                Some(Drag::Noise { at, .. }) => *at == z.start,
+                d => d.is_none() && over == Some(i),
+            };
+            g.rect_filled(Rect::from_min_max(pos2(x, y), pos2(x1, inner.bottom() - 1.0)), 0.0, if held { col } else { col.gamma_multiply(0.7) });
+            if z.gain != 0.0 && x1 - x > 18.0 {
+                g.text(pos2(x + 3.0, y + STRIP / 2.0), Align2::LEFT_CENTER, format!("{:+.0}", z.gain), FontId::proportional(10.0), BG);
+            }
+        }
         let from = match &self.drag {
             Some(Drag::Band { from, .. }) => Some(*from),
             Some(Drag::Draw { from }) => Some(*from),
@@ -758,7 +811,12 @@ impl Ui {
             Spot::Formant => self.tr("Formants", "Formant shift"),
         };
         let spot = |s: Spot, n: &Note| format!("{}  {:.0}", name(s), s.value(n));
+        let noise = |z: &poptune_core::Noise| {
+            format!("{}  {:.0} dB", if z.kind == "breath" { self.tr("Souffle", "Breath") } else { self.tr("Sifflante", "Sibilant") }, z.gain)
+        };
         let text = match &self.drag {
+            Some(Drag::Noise { at, .. }) => v.noises.iter().flatten().find(|z| z.start == *at).map(noise),
+            None if self.noise(r, v, q).is_some() => self.noise(r, v, q).and_then(|i| v.noises.as_ref()?.get(i)).map(noise),
             Some(Drag::Spot { id, spot: s, .. }) => note(id).map(|n| spot(*s, n)),
             Some(Drag::Body { id, moved: true, .. }) => note(id).map(|n| pitch(n.lane())),
             Some(Drag::Edge { id, .. }) => note(id).map(|n| format!("{:.3} s", n.len as f64 / v.rate as f64)),
@@ -810,6 +868,7 @@ impl Ui {
         let on_board = resp.contains_pointer() && q.y >= r.top() + RULER && q.x >= r.left() + KEYS;
         if self.drag.is_none() && on_board {
             let icon = match (self.hit(r, v, q), self.tool) {
+                _ if self.noise(r, v, q).is_some() => CursorIcon::ResizeVertical,
                 (Some((_, On::Spot(_))), _) => CursorIcon::ResizeVertical,
                 (_, Tool::Pencil | Tool::Scissors) => CursorIcon::Crosshair,
                 (Some((_, On::Left | On::Right)), _) => CursorIcon::ResizeHorizontal,
@@ -817,6 +876,12 @@ impl Ui {
                 _ => CursorIcon::Default,
             };
             u.ctx().set_cursor_icon(icon);
+        }
+        let noise = self.noise(r, v, q).filter(|_| on_board).and_then(|i| v.noises.as_ref()?.get(i));
+        if let (true, Some(z)) = (double, noise) {
+            self.drag = None;
+            s.send(Msg::End(false));
+            return s.send(Msg::Edit(Command::Noise { kind: None, at: Some(z.start), by: 0.0, to: Some(0.0) }));
         }
         if double && on_board {
             if let Some((n, On::Note)) = self.hit(r, v, q) {
@@ -833,7 +898,9 @@ impl Ui {
             s.hear_to.store(v.frames as i64, Relaxed);
             return s.hear.store((self.t(r, q.x) as i64).clamp(0, v.frames as i64), Relaxed);
         }
-        if pressed && on_board {
+        if let (true, Some(z)) = (pressed, noise) {
+            self.drag = Some(Drag::Noise { at: z.start, sum: 0.0 });
+        } else if pressed && on_board {
             self.press(r, s, v, q, m);
         } else if down && delta != egui::Vec2::ZERO {
             self.dragged(r, s, v, q, m, delta);
@@ -852,7 +919,7 @@ impl Ui {
                         self.sel = [id].into();
                     }
                 }
-                Some(Drag::Spot { .. } | Drag::Edge { .. }) => s.send(Msg::End(true)),
+                Some(Drag::Spot { .. } | Drag::Edge { .. } | Drag::Noise { .. }) => s.send(Msg::End(true)),
                 _ => {}
             }
         }
@@ -907,6 +974,10 @@ impl Ui {
                     Spot::Fine => Command::Fine { ids, by: *sum, to: None },
                     k => Command::Param { ids, name: k.param().into(), by: *sum, to: None },
                 }));
+            }
+            Some(Drag::Noise { at, sum }) => {
+                *sum -= delta.y as f64 * 0.25;
+                s.send(Msg::Preview(Command::Noise { kind: None, at: Some(*at), by: *sum, to: None }));
             }
             Some(Drag::Edge { id, left, from, at }) => {
                 let by = self.snap(v, *at as f64 + (q.x - from.x) as f64 * self.spp, free) - *at;

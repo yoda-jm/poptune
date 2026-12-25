@@ -151,12 +151,18 @@ pub fn plan(prep: &Prepared, map: &TimeMap, c: &Curves, always: bool, world: boo
     Plan { grains: g, runs }
 }
 
-/// The gain of the notes at output sample `t`, linear.
-pub fn note_gain(p: &Project, t: f64, rate: f64) -> f64 {
+/// A stretch of the output with a level of its own: start, end, dB.
+pub type Gain = (i64, i64, f64);
+
+/// The gain at output sample `t`, linear. Each list is in order: the notes, the breaths and sibilants.
+pub fn gain_at(lists: [&[Gain]; 2], t: f64, rate: f64) -> f64 {
     let half = 0.005 * rate;
     let mut db = 0.0;
-    let i = p.notes.partition_point(|n| (n.start as f64) <= t + half);
-    for n in p.notes[i.saturating_sub(3)..i].iter().filter(|n| n.gain != 0.0) {
+    let near = |l: &'_ [Gain]| {
+        let i = l.partition_point(|n| (n.0 as f64) <= t + half);
+        i.saturating_sub(3)..i
+    };
+    for &(start, end, gain) in lists.iter().flat_map(|l| &l[near(l)]) {
         let edge = |d: f64| {
             // d: distance inside the note from one edge
             if d >= half {
@@ -167,7 +173,7 @@ pub fn note_gain(p: &Project, t: f64, rate: f64) -> f64 {
                 0.5 - 0.5 * libm::cos(PI * (d + half) / (2.0 * half))
             }
         };
-        db += n.gain * edge(t - n.start as f64) * edge(n.end() as f64 - t);
+        db += gain * edge(t - start as f64) * edge(end as f64 - t);
     }
     if db == 0.0 {
         1.0
@@ -270,6 +276,7 @@ pub fn render(
     p: &Project,
     prep: &Prepared,
     plan: &Plan,
+    lists: [&[Gain]; 2],
     rd: &Reader,
     wd: &mut World,
     a: usize,
@@ -336,7 +343,7 @@ pub fn render(
     } else {
         y = grains(x, prep, plan, rd, wd, rate, a, b);
     }
-    let gains = p.notes.iter().any(|n| n.gain != 0.0);
+    let gains = lists.iter().any(|l| !l.is_empty());
     let mut i = 0;
     (a..b)
         .map(|n| {
@@ -354,7 +361,7 @@ pub fn render(
                 }
             }
             if gains {
-                v *= note_gain(p, t, rate);
+                v *= gain_at(lists, t, rate);
             }
             v as f32
         })

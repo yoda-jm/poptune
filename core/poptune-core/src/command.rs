@@ -34,6 +34,20 @@ pub enum Command {
     Delete { ids: Vec<String> },
     /// Pencil: a note where none was found, between output samples `from` and `to` (the same for a click)
     Draw { from: i64, to: i64 },
+    /// the level of the breaths or of the sibilants (`kind`), or of the one at source sample `at`:
+    /// `by` relative, or `to` absolute, dB
+    Noise {
+        #[serde(default)]
+        kind: Option<String>,
+        #[serde(default)]
+        at: Option<i64>,
+        #[serde(default)]
+        by: f64,
+        #[serde(default)]
+        to: Option<f64>,
+    },
+    /// looks for the breaths and sibilants of a project made before PopTune knew them (`Session` does it)
+    FindNoises,
     /// replaces the track settings
     Track { track: Track },
     /// notes matched to a written score: [sample, MIDI] onsets
@@ -163,6 +177,9 @@ fn move_end(v: &mut [Note], touch: bool, i: usize, d: i64) {
     }
 }
 
+fn level(now: f64, by: f64, to: Option<f64>) -> f64 {
+    round_up(to.unwrap_or(now + by)).clamp(-30.0, 30.0)
+}
 fn param(n: &mut Note, name: &str, by: f64, to: Option<f64>) -> Result<(), String> {
     let int = |v: i32, lo: f64, hi: f64| round_up(to.unwrap_or(v as f64 + by)).clamp(lo, hi) as i32;
     match name {
@@ -170,7 +187,7 @@ fn param(n: &mut Note, name: &str, by: f64, to: Option<f64>) -> Result<(), Strin
         "driftOut" => n.drift_out = int(n.drift_out, -300.0, 300.0),
         "vibrato" => n.vibrato = int(n.vibrato, 0.0, 200.0),
         "formant" => n.formant = int(n.formant, -100.0, 100.0),
-        "gain" => n.gain = round_up(to.unwrap_or(n.gain + by)).clamp(-30.0, 30.0),
+        "gain" => n.gain = level(n.gain, by, to),
         _ => return Err(format!("unknown parameter {name}")),
     }
     Ok(())
@@ -221,6 +238,9 @@ pub fn apply(p: &mut Project, a: &Analysis, cmd: &Command) -> Result<(), String>
             }
             for i in 0..p.notes.len() {
                 p.notes[i].id = p.new_id();
+            }
+            for z in p.noises.iter_mut().flatten() {
+                z.gain = 0.0;
             }
         }
         Command::Param { ids: s, name, by, to } => {
@@ -348,6 +368,14 @@ pub fn apply(p: &mut Project, a: &Analysis, cmd: &Command) -> Result<(), String>
         }
         Command::Delete { ids: s } => p.notes.retain(|n| !s.contains(&n.id)),
         Command::Draw { from, to } => draw(p, a, *from, *to)?,
+        Command::Noise { kind, at, by, to } => {
+            for z in p.noises.iter_mut().flatten() {
+                if at.map_or(kind.is_some(), |t| t == z.start) && kind.as_ref().is_none_or(|k| *k == z.kind) {
+                    z.gain = level(z.gain, *by, *to);
+                }
+            }
+        }
+        Command::FindNoises => return Err("the sound is needed".into()),
         Command::Track { track } => p.track = track.clone(),
         Command::Many { list } => {
             for c in list {

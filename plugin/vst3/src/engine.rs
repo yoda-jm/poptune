@@ -4,7 +4,7 @@
 use arc_swap::ArcSwap;
 use poptune_core::command::Command;
 use poptune_core::session::History;
-use poptune_core::{sound, Analysis, Note, Project, Session, Track};
+use poptune_core::{sound, Analysis, Noise, Note, Project, Session, Track};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -58,6 +58,10 @@ pub struct View {
     pub hop: usize,
     pub track: Track,
     pub notes: Vec<Note>,
+    /// None: not looked for yet
+    pub noises: Option<Vec<Noise>>,
+    /// where each of them sounds
+    pub noise_spans: Vec<(i64, i64)>,
     pub curve: Vec<Option<f64>>,
     pub depth: (usize, usize),
     /// the last command refused, with a number to tell two apart
@@ -101,6 +105,8 @@ pub struct Saved {
     pub rate: u32,
     /// of the captured sound; the file has this name
     pub sha: String,
+    /// what found the notes; empty in the sessions of the first version
+    pub detector: String,
     pub project: Option<Project>,
     pub history: History,
 }
@@ -173,6 +179,7 @@ pub fn make(captures: PathBuf) -> (Arc<Shared>, Player, Worker) {
         s: None,
         start: 0,
         sha: String::new(),
+        detector: String::new(),
         take: None,
         old: vec![],
         rev: 0,
@@ -369,6 +376,7 @@ pub struct Worker {
     s: Option<Session>,
     start: i64,
     sha: String,
+    detector: String,
     take: Option<Take>,
     /// sounds the audio thread may still be reading: freed here, never there
     old: Vec<Arc<Play>>,
@@ -477,6 +485,8 @@ impl Worker {
             v.curve = s.curve();
             v.track = s.project.track.clone();
             v.notes = s.project.notes.clone();
+            v.noises = s.project.noises.clone();
+            v.noise_spans = s.noise_spans();
             v.depth = s.depth();
         }
         self.shared.view.store(Arc::new(v));
@@ -511,6 +521,7 @@ impl Worker {
             start: self.start,
             rate: s.analysis.rate,
             sha: self.sha.clone(),
+            detector: self.detector.clone(),
             project: Some(s.project.clone()),
             history: s.history.clone(),
         };
@@ -588,6 +599,7 @@ impl Worker {
         let saved = self.shared.saved.lock().unwrap().clone();
         let sha = hash(&pcm, rate);
         if saved.sha == sha && saved.project.is_some() {
+            self.detector = saved.detector;
             self.open(start, pcm, rate, sha, saved.project, saved.history);
         } else {
             let had = self.s.take().filter(|s| s.analysis.rate == rate).map(|s| (self.start, s));
@@ -622,7 +634,13 @@ impl Worker {
 
     fn open(&mut self, start: i64, pcm: Vec<f32>, rate: u32, sha: String, project: Option<Project>, history: History) {
         let wav = self.captures.join(format!("{sha}.wav"));
-        let json = self.captures.join(format!("{sha}.json"));
+        if project.is_none() {
+            self.detector = poptune_core::detect::DETECTOR.into();
+        }
+        let json = self.captures.join(match self.detector.as_str() {
+            "" => format!("{sha}.json"),
+            d => format!("{sha}-{d}.json"),
+        });
         let known: Option<Analysis> = std::fs::read(&json).ok().and_then(|b| serde_json::from_slice(&b).ok());
         let a = known.unwrap_or_else(|| {
             let a = poptune_core::analyse(&pcm, rate, None, None);
@@ -633,8 +651,13 @@ impl Worker {
         if !wav.exists() {
             let _ = std::fs::write(&wav, sound::wav(&pcm, rate, false));
         }
-        let p = project.unwrap_or_else(|| Project::from_analysis(&a, pcm.len()));
-        self.s = Some(Session::open(pcm, a, p, history));
+        self.s = Some(match project {
+            Some(p) => Session::open(pcm, a, p, history),
+            None => {
+                let p = Project::from_analysis(&a, pcm.len());
+                Session::fresh(pcm, a, p)
+            }
+        });
         self.start = start;
         self.sha = sha;
     }
@@ -665,6 +688,7 @@ impl Worker {
             self.play(Play::default());
             return self.show(State::Missing);
         };
+        self.detector = saved.detector;
         self.open(saved.start, pcm, saved.rate, saved.sha, Some(project), saved.history);
     }
 }
@@ -743,5 +767,10 @@ fn carry(s: &mut Session, old: &Project, by: i64, changed: &[(i64, i64)]) {
     }
     kept.sort_by_key(|n| n.start);
     p.notes = kept;
+    for z in p.noises.iter_mut().flatten() {
+        // the edges may have moved a little: the background of the longer take is not the same
+        let near = |o: &&Noise| o.kind == z.kind && o.start + by < z.start + z.len && z.start < o.start + by + o.len;
+        z.gain = old.noises.iter().flatten().find(near).map_or(0.0, |o| o.gain);
+    }
     p.track = old.track.clone();
 }

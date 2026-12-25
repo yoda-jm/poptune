@@ -6,7 +6,7 @@ use crate::model::*;
 use crate::segment;
 use core::f64::consts::PI;
 
-pub const DETECTOR: &str = "ac-path-1";
+pub const DETECTOR: &str = "ac-path-2";
 pub const FMIN: f64 = 60.0;
 pub const FMAX: f64 = 1100.0;
 
@@ -231,7 +231,7 @@ pub fn analyse(x: &[f32], rate: u32, fmin: Option<f64>, fmax: Option<f64>) -> An
         }
         k = j;
     }
-    let (notes, segs) = segment::notes(&m, &v, &lvl, hop, x.len(), rate);
+    let (notes, segs) = segment::notes(&m, &v, &lvl, &segment::rise(x, rate, hop, n), hop, x.len(), rate);
     // inside a note the curve is never unvoiced, and octave slips are held
     for &(a, b) in &segs {
         let mut ps: Vec<f64> = (a..b).filter(|&k| v[k]).map(|k| m[k]).collect();

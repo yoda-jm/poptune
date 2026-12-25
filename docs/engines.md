@@ -147,12 +147,57 @@ What the numbers say:
 | The same, plus a split at level dips of 4 dB or more, onsets 10 ms later | 84 % / 88 % | measured 2026-12-13 |
 | The same method on Logic's own frames | 82 % / 91 % | measured 2026-12-13 |
 | **`flex.ts`** (that method in TypeScript on its own YIN), F-measure at 50 ms and at 20 ms | at 50 ms: 0.78 / 0.90; at 20 ms: 0.54 / 0.47; notes found 196 / 107 against Logic's 212 / 117 | measured today |
-| Adding a consonant cue (spectral flux or high-band energy at note starts) | not tried | Logic gets 82 / 91 % from its own frames with our method, so it uses more than pitch and level (inferred) |
+| Adding a consonant cue (spectral flux or high-band energy at note starts) | done on 2026-12-25: 2.4 | Logic gets 82 / 91 % from its own frames with our method, so it uses more than pitch and level (inferred) |
 | HMM note tracking as in pYIN's note mode / Tony | not tried, not checked | - |
 | Neural note transcription | tried once, nothing kept | - |
 
 Most of the remaining misses on 2026-12-13 were repeated notes on the same pitch separated by a level dip of
 3 to 5 dB. That is where the next gain is, more than in the pitch tracker.
+
+### 2.4 The second opinion: attacks (2026-12-25)
+
+`segment::rise` measures how much the spectrum rises at each frame: 32 mel bands from 80 Hz to 7.8 kHz, the 20 ms
+after against the 20 ms before, falling bands counted as zero, mean in dB. It is used three ways:
+
+- **a missed cut is added** inside a note where the rise reaches 9 dB, or 6 dB if the pitch also changes by more than
+  half a semitone;
+- **a cut that nothing confirms goes**: under 4 dB of rise around it and no change of pitch;
+- **a cut moves to its attack** when a rise of 6 dB or more is within 40 ms.
+
+Measured against Logic's notes on ten recordings of six voices (F-measure of the note starts). The figures were
+chosen on all of them together; learned on the other voices and tried on the one left out, the same cue gained on
+nine recordings of ten, and lost 0.002 on the last.
+
+| Voice | 50 ms before | after | 20 ms before | after | notes, after / Logic |
+| --- | --- | --- | --- | --- | --- |
+| Bass 1 | 0.71 | 0.79 | 0.48 | 0.63 | 107 / 120 |
+| Bass 2 | 0.81 | 0.83 | 0.60 | 0.76 | 206 / 212 |
+| Tenor | 0.82 | 0.85 | 0.63 | 0.71 | 159 / 170 |
+| Upper voice 1 | 0.77 | 0.84 | 0.51 | 0.71 | 303 / 317 |
+| Upper voice 2 | 0.72 | 0.75 | 0.53 | 0.63 | 161 / 192 |
+| Soprano (five takes) | 0.85 to 0.91 | 0.88 to 0.94 | 0.67 to 0.71 | 0.74 to 0.79 | 104 to 111 / 111 to 121 |
+| Mean of the ten | 0.82 | 0.86 | 0.62 | 0.73 | |
+
+Both sides gain: Logic's starts found go from 77 to 82 %, and our starts that are also Logic's from 88 to 90 %.
+
+Learning a weight for eight cues (level dip, dip under 1 kHz, change of timbre, share of high frequencies...) did no
+better than the rise and the pitch step alone. A neural model (GAME, MIT, 51 MB) was not needed: PitchNet, which
+uses it, agrees less with Logic on the bass we could compare (0.58).
+
+### 2.5 Breaths and sibilants (2026-12-25)
+
+`noise::find` is the method of [PitchNet](https://github.com/SessionLoops/PitchNet)'s `BreathSibilanceDetector`
+(SessionLoops, AGPL-3.0), rewritten: energy in three bands, spectral centre, periodicity, thresholds relative to
+the background and to the level of the voice, then the context (length, distance to the voice) decides between breath
+and consonant. Our differences:
+
+- frames of 10 ms instead of 512 samples;
+- what is voiced comes from `psola::prepare` (the same test that decides what is shifted), so PitchNet's exception
+  for frames wrongly called voiced is not needed;
+- the result is kept in the project instead of being computed again when it opens. A project made before has none, and
+  does not change until it is asked for.
+
+Checked by eye on spectrograms of four voices, not against a hand-made reference.
 
 ## 3. Correction engines for a single voice
 

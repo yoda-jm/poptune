@@ -169,6 +169,23 @@ pub struct Audio {
     pub frames: usize,
 }
 
+/// The numbers of the two kinds while they are looked for (`noise::find`).
+pub const SIBILANT: u8 = 1;
+pub const BREATH: u8 = 2;
+
+/// A breath or a sibilant. The correction leaves it as it was sung; only its level can change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Noise {
+    /// samples of the source
+    pub start: i64,
+    pub len: i64,
+    /// "breath" | "sibilant"
+    pub kind: String,
+    /// dB
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gain: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -179,6 +196,9 @@ pub struct Project {
     #[serde(default)]
     pub track: Track,
     pub notes: Vec<Note>,
+    /// absent in a project made before they were looked for: it stays as it was until `findNoises`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noises: Option<Vec<Noise>>,
     #[serde(default)]
     pub next_id: u32,
 }
@@ -191,6 +211,7 @@ impl Project {
             audio: Audio { rate: a.rate, frames: samples, ..Default::default() },
             track: Track::default(),
             notes: vec![],
+            noises: None,
             next_id: 1,
         };
         for n in &a.notes {

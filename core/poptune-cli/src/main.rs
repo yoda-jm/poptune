@@ -110,7 +110,7 @@ fn sung(a: &Args) -> R<(Session, sound::Sound)> {
         let (an, pr) = if v.get("frames").is_some() {
             let an: Analysis = serde_json::from_value(v).map_err(bad)?;
             let pr = Project::from_analysis(&an, pcm.len());
-            (an, pr)
+            return Ok((Session::fresh(pcm, an, pr), snd));
         } else {
             let pr: Project = serde_json::from_value(v).map_err(bad)?;
             let an = poptune_core::analyse(&pcm, snd.rate, a.num("--fmin")?, a.num("--fmax")?);

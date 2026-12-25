@@ -50,6 +50,7 @@ export class Editor {
   name = "";
   project: Project | null = null;
   curve: (number | null)[] = [];
+  noises: [number, number][] = [];
   depth = { undo: 0, redo: 0 };
   rate = 44100;
   frames = 0;
@@ -228,10 +229,14 @@ export class Editor {
     this.emit();
   }
 
+  /** The level of the breaths, of the sibilants, or of one of them (`at`: its place in the source). */
+  noiseCmd = (which: { kind?: "breath" | "sibilant"; at?: number }, level: { by?: number; to?: number }): Cmd => ({ op: "noise", ...which, ...level });
+
   private take(v: View, fresh = false) {
     const known = new Set(this.notes().map((n) => n.id));
     this.project = v.project;
     this.curve = v.curve;
+    this.noises = v.noises;
     this.depth = { undo: v.undo, redo: v.redo };
     if (v.dirty) this.left = Math.max(this.left, v.dirty[1] - v.dirty[0]);
     const ids = v.project.notes.map((n) => n.id);

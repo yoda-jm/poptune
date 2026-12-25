@@ -23,10 +23,15 @@ export const C = {
   strip: "#cfeee6",
   head: "#f4f7f6",
   warn: "#ff6b5e",
+  breath: "#d9a45b",
+  sibilant: "#7f9fe8",
 };
 export const MID = (_: Editor) => HEAD + 90;
 /** pixels for 50 cents in the reduced view */
 export const HALF = 60;
+
+/** height of the strip of the breaths and sibilants, at the bottom */
+export const NOISE = 15;
 
 export interface Box {
   n: Note;
@@ -157,6 +162,7 @@ export function draw(g: CanvasRenderingContext2D, e: Editor) {
         g.stroke();
       }
   }
+  if (e.flex) noises(g, e, t0, t1, floor);
   if (e.cut !== null) {
     g.setLineDash([3, 3]);
     g.strokeStyle = C.head;
@@ -188,6 +194,34 @@ export function draw(g: CanvasRenderingContext2D, e: Editor) {
     g.lineTo(x + 0.5, RULER);
     g.fill();
   }
+}
+
+/** The breath or sibilant under a point of the strip. */
+export function noiseAt(e: Editor, x: number, y: number): number {
+  const floor = e.h - BAR;
+  if (y < floor - NOISE || y >= floor) return -1;
+  return e.noises.findIndex(([a, b]) => x >= e.x(a) - 2 && x < Math.max(e.x(b), e.x(a) + 6));
+}
+function noises(g: CanvasRenderingContext2D, e: Editor, t0: number, t1: number, floor: number) {
+  const list = e.project!.noises ?? [];
+  const over = e.hover ? noiseAt(e, e.hover.x, e.hover.y) : -1;
+  g.font = "10px system-ui, sans-serif";
+  g.textBaseline = "middle";
+  e.noises.forEach(([a, b], i) => {
+    const z = list[i];
+    if (!z || b < t0 || a > t1) return;
+    const [x, w] = [e.x(a), Math.max(2, (b - a) / e.spp)];
+    g.fillStyle = C[z.kind];
+    g.globalAlpha = 0.1;
+    g.fillRect(x, HEAD, w, floor - HEAD - NOISE);
+    g.globalAlpha = e.held === `noise/${i}` || (!e.held && over === i) ? 1 : 0.7;
+    g.fillRect(x, floor - NOISE, w, NOISE - 1);
+    g.globalAlpha = 1;
+    if (z.gain && w > 18) {
+      g.fillStyle = C.edge;
+      g.fillText(`${z.gain > 0 ? "+" : ""}${z.gain}`, x + 3, floor - NOISE / 2);
+    }
+  });
 }
 
 function curve(g: CanvasRenderingContext2D, e: Editor, shown: Note[]) {

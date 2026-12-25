@@ -109,3 +109,32 @@ fn octave_leaps_stay() {
         assert_eq!(a.notes.len(), 2);
     }
 }
+/// The same note sung again through an "n": no change of pitch, hardly a dip, but the spectrum closes and opens.
+#[test]
+fn t_d8_consonant_in_a_held_note() {
+    let mut x = voice(44100.0, 1.6, |t| (57.0, if (0.2..1.4).contains(&t) { 1.0 } else { 0.0 }));
+    let mut low = [0.0f32; 4];
+    for i in 0..x.len() {
+        let mut v = x[i];
+        for l in &mut low {
+            *l += 0.08 * (v - *l);
+            v = *l;
+        }
+        let d = ((i as f32 / 44100.0 - 0.77).abs() - 0.03).max(0.0) / 0.01;
+        let k = 1.0 - d.min(1.0);
+        x[i] += k * (3.4 * v - x[i]);
+    }
+    let a = analyse(&x, 44100, None, None);
+    let l: Vec<f64> = a.frames[60..100].iter().map(|f| f.level).collect();
+    let dip = l.iter().cloned().fold(f64::MIN, f64::max) - l.iter().cloned().fold(f64::MAX, f64::min);
+    assert!(dip < 3.0, "the level says it already: {dip}");
+    assert_eq!(a.notes.len(), 2, "{:?}", a.notes.iter().map(|n| (n.start, n.len)).collect::<Vec<_>>());
+    assert!((a.notes[1].start as f64 / 44100.0 - 0.8).abs() <= 0.03, "{}", a.notes[1].start);
+}
+/// The voice gets softer and louder again, slowly, on the same vowel: one note.
+#[test]
+fn t_d9_swell() {
+    let x = voice(44100.0, 1.6, |t| (57.0, 1.0 - 0.4 * (-((t - 0.8) / 0.08f64).powi(2)).exp()));
+    let a = analyse(&x, 44100, None, None);
+    assert_eq!(a.notes.len(), 1, "{:?}", a.notes.iter().map(|n| (n.start, n.len)).collect::<Vec<_>>());
+}

@@ -2,7 +2,7 @@
 import type { Editor, Item, Tool } from "./store.ts";
 import { BAR, HEAD, KEYS } from "./store.ts";
 import type { Box, Spot } from "./draw.ts";
-import { HALF, MID, box, spots, thumbs } from "./draw.ts";
+import { HALF, MID, box, noiseAt, spots, thumbs } from "./draw.ts";
 import type { Cmd, Note } from "./types.ts";
 import { dev, lane, pitchName } from "./types.ts";
 import { tr } from "./i18n.ts";
@@ -26,6 +26,7 @@ const signed = (v: number) => `${Math.round(v)}`;
 type Hit =
   | { on: "spot"; b: Box; spot: Spot }
   | { on: "left" | "right" | "note"; b: Box }
+  | { on: "noise"; i: number }
   | { on: "grid" | "keys" | "ruler" | "bottom" | "side" | "none" };
 
 export function hit(e: Editor, x: number, y: number): Hit {
@@ -35,6 +36,8 @@ export function hit(e: Editor, x: number, y: number): Hit {
   if (x < KEYS) return { on: y > HEAD ? "keys" : "none" };
   if (y < HEAD) return { on: "ruler" };
   if (!e.flex) return { on: "grid" };
+  const i = noiseAt(e, x, y);
+  if (i >= 0) return { on: "noise", i };
   const t = e.t(x);
   if (e.reduced) {
     const n = e.notes().find((n) => n.start <= t && t < n.start + n.len);
@@ -117,6 +120,27 @@ export class Pointer {
       return;
     }
     if (h.on === "none") return;
+    if (h.on === "noise") {
+      const z = e.project!.noises![h.i];
+      e.held = `noise/${h.i}`;
+      const show = (my: number) => {
+        this.tags = { x, y: my, lines: () => this.noise(h.i) };
+        this.retag();
+      };
+      show(y);
+      start(
+        (_, my) => {
+          e.begin();
+          e.preview(e.noiseCmd({ at: z.start }, { by: (y - my) / 4 }));
+          show(my);
+        },
+        (moved, u) => {
+          e.held = "";
+          if (e.g) void e.end(moved && !!u);
+        },
+      );
+      return;
+    }
     const tool = this.tool(ev);
     if (tool === "zoom") {
       start(
@@ -265,16 +289,24 @@ export class Pointer {
     }, finish);
   }
   private free = (ev: { ctrlKey: boolean; shiftKey: boolean }) => ev.ctrlKey && ev.shiftKey;
-  private tags: { x: number; y: number; id: string; f: (n: Note) => [string, string][] } | null = null;
+  private tags: { x: number; y: number; lines: () => [string, string][] | null } | null = null;
+  private noise = (i: number): [string, string][] | null => {
+    const z = this.e.project?.noises?.[i];
+    return z ? [[z.kind === "breath" ? tr("Souffle") : tr("Sifflante"), `${z.gain ?? 0} dB`]] : null;
+  };
   /** The help tag follows the note as the core last returned it. */
   private tag(x: number, y: number, id: string, f: (n: Note) => [string, string][]) {
-    this.tags = { x, y, id, f };
+    const lines = () => {
+      const n = this.e.notes().find((n) => n.id === id);
+      return n ? f(n) : null;
+    };
+    this.tags = { x, y, lines };
     this.retag();
   }
   retag() {
     const t = this.tags;
-    const n = t && this.e.notes().find((n) => n.id === t.id);
-    this.e.tag = t && n ? { x: t.x, y: t.y, lines: t.f(n) } : null;
+    const lines = t?.lines();
+    this.e.tag = t && lines ? { x: t.x, y: t.y, lines } : null;
   }
   move(x: number, y: number, ev: PointerEvent) {
     const e = this.e;
@@ -297,6 +329,8 @@ export class Pointer {
     e.cursor =
       h.on === "ruler" || h.on === "keys"
         ? "pointer"
+        : h.on === "noise"
+        ? "ns-resize"
         : tool === "zoom" && (over || h.on === "grid")
           ? "zoom-in"
           : tool === "pencil" && h.on === "grid"
@@ -329,7 +363,8 @@ export class Pointer {
   double(x: number, y: number, ev: MouseEvent) {
     const e = this.e;
     const h = hit(e, x, y);
-    if ((h.on === "grid" || h.on === "note") && ev.shiftKey) e.select(e.notes().map((n) => n.id));
+    if (h.on === "noise") void e.edit(e.noiseCmd({ at: e.project!.noises![h.i].start }, { to: 0 }));
+    else if ((h.on === "grid" || h.on === "note") && ev.shiftKey) e.select(e.notes().map((n) => n.id));
     else if (h.on === "note" && e.tool === "pointer" && !ev.shiftKey) void e.edit({ op: "original", ids: [h.b.n.id] });
   }
   context(x: number, y: number) {

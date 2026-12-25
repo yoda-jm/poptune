@@ -9,6 +9,7 @@ pub mod detect;
 pub mod dsp;
 pub mod midi;
 pub mod model;
+pub mod noise;
 pub mod propose;
 pub mod psola;
 pub mod segment;
@@ -19,5 +20,5 @@ pub mod timemap;
 pub mod world;
 
 pub use detect::analyse;
-pub use model::{Analysis, Frame, Note, Project, Track};
+pub use model::{Analysis, Frame, Noise, Note, Project, Track};
 pub use session::Session;

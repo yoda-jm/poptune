@@ -24,6 +24,9 @@ plugins, then add PopTune to a track as an effect, before the others.
 3. Correct them as in the web editor: drag a note up or down, sideways, or by an edge; the six points around a selected
    note are its drift, fine pitch, gain, vibrato and formants; a double click gives the original pitch back. The wheel
    scrolls (with Shift in time), Ctrl+wheel zooms in time, Alt+wheel in pitch. Ctrl+Z undoes.
+   The breaths (amber) and sibilants (blue) are in the strip at the bottom: drag one up or down to change its level, or
+   set them all with the two sliders. The correction never touches them. In a session made with an earlier version, a
+   button looks for them; its notes stay as they are.
 4. Play: the correction is heard, and it is in the export. **Original sound** compares. **Listen** plays the selected
    notes in a loop while Ardour is stopped.
 

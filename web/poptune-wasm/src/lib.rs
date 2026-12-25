@@ -60,6 +60,8 @@ struct View<'a> {
     project: &'a Project,
     curve: Vec<Option<f64>>,
     src: Option<Vec<f64>>,
+    /// where each of `project.noises` sounds
+    noises: Vec<(i64, i64)>,
     undo: usize,
     redo: usize,
     dirty: Option<(usize, usize)>,
@@ -69,9 +71,10 @@ fn view(s: &mut Session, dirty: bool) -> Result<Vec<u8>, String> {
     let curve = s.curve().into_iter().map(|v| v.map(|v| (v * 1000.0).round() / 1000.0)).collect();
     let moved = s.project.notes.iter().any(|n| n.start != n.src0() || n.len != n.srcl());
     let src = moved.then(|| s.source_times());
+    let noises = s.noise_spans();
     let dirty = if dirty { s.dirty() } else { None };
     let (undo, redo) = s.depth();
-    json(&View { project: &s.project, curve, src, undo, redo, dirty })
+    json(&View { project: &s.project, curve, src, noises, undo, redo, dirty })
 }
 fn json<T: Serialize>(v: &T) -> Result<Vec<u8>, String> {
     serde_json::to_vec(v).map_err(|e| e.to_string())

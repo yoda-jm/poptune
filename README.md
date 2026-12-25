@@ -2,7 +2,7 @@
 
 A free note-based pitch and timing editor for one voice or one instrument. It works like Flex Pitch in Logic Pro:
 the notes are found, shown on a keyboard grid with their pitch curve, and each one can be moved, tuned, stretched,
-split, joined or made louder. The sound is really corrected, and the original file is never changed.
+split, joined or made louder. Breaths and sibilants are left as they were sung, and have their own level. The sound is really corrected, and the original file is never changed.
 
 **[Try it in your browser](https://yoda-jm.github.io/poptune/try/)** (nothing is uploaded) · [Presentation](https://yoda-jm.github.io/poptune/)
 
@@ -74,4 +74,5 @@ Two Ardour scripts do without it: one opens the selected region in the web edito
 ## Licence
 
 AGPL-3.0-or-later. The WORLD method is a port of parts of [WORLD](https://github.com/mmorise/World) by M. Morise
-(modified BSD, `LICENSE-WORLD.txt`). PopTune is an independent project, not affiliated with Apple.
+(modified BSD, `LICENSE-WORLD.txt`). The search for breaths and sibilants follows
+[PitchNet](https://github.com/SessionLoops/PitchNet) by SessionLoops (AGPL-3.0). PopTune is an independent project, not affiliated with Apple.

@@ -190,6 +190,59 @@ fn kept_in_the_session() {
     assert_eq!(q.play(&x, AT, AT, end(&x), 512), want);
 }
 
+/// A breath of 180 ms in the third rest.
+fn with_breath() -> Vec<f32> {
+    let mut x = song();
+    let w = white(x.len(), -20.0, 3);
+    let (mut a, mut b, mut c) = (0.0f32, 0.0f32, 0.0f32);
+    for i in 0..x.len() {
+        c += 0.2 * (w[i] - c);
+        a += 0.2 * (c - a);
+        b += 0.12 * (a - b);
+        x[i] += 0.0005 * w[i];
+        if (0.5 + 2.805..0.5 + 2.985).contains(&(i as f64 / RATE as f64)) {
+            x[i] += 0.5 * (a - b);
+        }
+    }
+    x
+}
+
+#[test]
+fn breaths_and_older_sessions() {
+    let x = with_breath();
+    let mut r = rig("breaths");
+    r.capture(&x, AT, 0, end(&x) + 5000);
+    let v = r.s.view.load_full();
+    let z = v.noises.clone().unwrap();
+    assert!(z.len() == 1 && z[0].kind == "breath" && v.noise_spans == [(z[0].start, z[0].start + z[0].len)], "{z:?}");
+    assert_eq!(r.play(&x, AT, AT, end(&x), 512), x, "found, not changed");
+    r.stop();
+    let level = |to| Command::Noise { kind: Some("breath".into()), at: None, by: 0.0, to: Some(to) };
+    r.edit(level(-20.0));
+    let y = r.play(&x, AT, AT, end(&x), 512);
+    let m = (v.start - AT + z[0].start + z[0].len / 2) as usize;
+    let rms = |v: &[f32]| (v.iter().map(|v| v * v).sum::<f32>()).sqrt();
+    let k = rms(&y[m - 1000..m + 1000]) / rms(&x[m - 1000..m + 1000]);
+    assert!((k - 0.1).abs() < 0.001, "{k}");
+    r.stop();
+    // a session of the first version: neither the breaths nor the name of the detector, and other notes
+    let mut old = serde_json::to_value(&*r.s.saved.lock().unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("detector");
+    old["project"].as_object_mut().unwrap().remove("noises");
+    old["project"]["notes"].as_array_mut().unwrap().remove(1);
+    old["history"] = serde_json::json!({});
+    let mut q = rig("breaths");
+    q.s.restore(serde_json::from_value(old).unwrap());
+    q.turn();
+    let v = q.s.view.load_full();
+    assert_eq!((v.state, v.notes.len(), &v.noises), (State::Ready, 3, &None));
+    assert_eq!(q.play(&x, AT, AT, end(&x), 512), x);
+    q.stop();
+    q.edit(Command::FindNoises);
+    let v = q.s.view.load_full();
+    assert_eq!((v.notes.len(), v.noises.as_ref()), (3, Some(&z)));
+}
+
 /// Not a check: how long a four-minute take takes. cargo test --release -- --ignored --nocapture
 #[test]
 #[ignore]
