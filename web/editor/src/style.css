@@ -72,3 +72,5 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .projects time { color: var(--dim); white-space: nowrap; }
 .lang { position: fixed; top: 12px; right: 12px; }
 @media (max-width: 760px) { .app { grid-template-columns: 190px 1fr; } }
+.moved { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; color: var(--dim); }
+.moved b { display: block; color: #ffb02e; font-weight: 400; }

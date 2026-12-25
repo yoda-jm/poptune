@@ -4,7 +4,7 @@ import { BAR, HEAD, KEYS } from "./store.ts";
 import type { Box, Spot } from "./draw.ts";
 import { HALF, MID, box, noiseAt, spots, thumbs } from "./draw.ts";
 import type { Cmd, Note } from "./types.ts";
-import { dev, lane, pitchName } from "./types.ts";
+import { dev, lane, pitchName, retimed, stretch } from "./types.ts";
 import { tr } from "./i18n.ts";
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -22,6 +22,24 @@ export const spotName = (s: Spot | "volume") =>
     formant: tr("Décalage des formants"),
   })[s];
 const signed = (v: number) => `${Math.round(v)}`;
+export const percent = (n: Note) => `${Math.round(100 * stretch(n))} %`;
+/** How far a note is from where it was sung, and what became of the notes around it. */
+function shift(e: Editor, n: Note): [string, string][] {
+  const d = (n.start - n.srcStart) / e.rate;
+  const i = e.notes().indexOf(n);
+  const near = [-1, 1].map((step) => {
+    // the first one that gives way; the very short ones only go along
+    for (let k = i + step; ; k += step) {
+      const q = e.notes()[k];
+      if (!q || !retimed(q)) return null;
+      if (q.len !== q.srcLen) return percent(q);
+    }
+  });
+  const out: [string, string][] = [[tr("Décalage"), `${d > 0 ? "+" : ""}${d.toFixed(3)} s`]];
+  if (near[0]) out.push([tr("Note d'avant"), near[0]]);
+  if (near[1]) out.push([tr("Note d'après"), near[1]]);
+  return out;
+}
 
 type Hit =
   | { on: "spot"; b: Box; spot: Spot }
@@ -264,10 +282,10 @@ export class Pointer {
       start((mx, _, m) => {
         e.begin();
         const by = e.snap(edge + (mx - x) * e.spp, this.free(m)) - edge;
-        e.preview({ op: "resize", id: n.id, edge: h.on === "left" ? "start" : "end", by }, n.id);
+        e.preview({ op: "resize", id: n.id, edge: h.on === "left" ? "start" : "end", by, around: true });
         this.tag(mx, y, n.id, (q) => [
           [tr("Position"), e.position(q.start)],
-          [tr("Durée"), e.length(q.len)],
+          [tr("Durée"), `${e.length(q.len)} (${percent(q)})`],
         ]);
       }, finish);
       return;
@@ -275,16 +293,21 @@ export class Pointer {
     // the note itself: up and down, or left and right, whichever comes first
     let along: "x" | "y" | null = null;
     start((mx, my, m) => {
-      along ??= Math.abs(mx - x) > Math.abs(my - y) ? "x" : "y";
+      if (!along) {
+        along = Math.abs(mx - x) > Math.abs(my - y) ? "x" : "y";
+        // a note moved in time is not looped: it would sound out of its place
+        clearTimeout(hold);
+        if (along === "x") e.player.loop(null);
+      }
       e.begin();
       if (along === "y") {
         const by = Math.round((y - my) / e.laneH);
         e.preview({ op: "transpose", ids, by, keep: m.altKey }, n.id);
         if (e.midiOut) e.tone(lane(n) + by);
-      } else e.preview({ op: "move", ids, by: e.snap(n.start + (mx - x) * e.spp, this.free(m)) - n.start }, n.id);
+      } else e.preview({ op: "move", ids, by: e.snap(n.start + (mx - x) * e.spp, this.free(m)) - n.start, around: true });
       this.tag(mx, my, n.id, (q) => [
         [tr("Position"), e.position(q.start)],
-        [tr("Hauteur"), pitchName(lane(q))],
+        ...(along === "x" ? shift(e, q) : [[tr("Hauteur"), pitchName(lane(q))] as [string, string]]),
       ]);
     }, finish);
   }
@@ -382,6 +405,7 @@ export class Pointer {
             { id: "perfect", label: tr("Mettre à la hauteur juste"), act: () => void e.edit({ op: "perfect", ids }) },
             { id: "original", label: tr("Remettre la hauteur d'origine"), act: () => void e.edit({ op: "original", ids }) },
             { id: "curve", label: tr("Réinitialiser la courbe de hauteur"), act: () => void e.edit({ op: "resetCurve", ids }) },
+            { id: "time", label: tr("Remettre à sa place dans le temps"), off: !e.chosen().some(retimed), act: () => void e.edit({ op: "originalTime", ids }) },
           ],
         },
       });
@@ -423,7 +447,7 @@ export class Pointer {
     if (arrow && ev.altKey) {
       if (!ids.length) return true;
       if (arrow[1]) void e.edit({ op: "transpose", ids, by: arrow[1] });
-      else if (!e.reduced) void e.edit({ op: "move", ids, by: Math.round(arrow[0] * (e.step(e.project.track.snap) || 0.01 * e.rate)) });
+      else if (!e.reduced) void e.edit({ op: "move", ids, by: Math.round(arrow[0] * (e.step(e.project.track.snap) || 0.01 * e.rate)), around: true });
       return true;
     }
     if (mod(ev)) {
@@ -458,6 +482,7 @@ export const allItems = (e: Editor): Item[] => {
   return [
     { id: "allPerfect", label: tr("Tout mettre à la hauteur juste"), act: () => void e.edit({ op: "perfect", ids }) },
     { id: "allOriginal", label: tr("Tout remettre à la hauteur d'origine"), act: () => void e.edit({ op: "original", ids }) },
+    { id: "allTime", label: tr("Tout remettre à sa place dans le temps"), off: !e.notes().some(retimed), act: () => void e.edit({ op: "originalTime", ids }) },
     { id: "resetAll", label: tr("Tout réinitialiser"), act: () => void e.edit({ op: "resetAll" }) },
   ];
 };

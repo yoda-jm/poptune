@@ -2,7 +2,7 @@
 import type { Editor } from "./store.ts";
 import { BAR, HEAD, KEYS, RULER } from "./store.ts";
 import type { Note } from "./types.ts";
-import { black, centre, dev, lane, pitchName } from "./types.ts";
+import { black, centre, dev, lane, pitchName, retimed, strained } from "./types.ts";
 
 export const C = {
   bg: "#101716",
@@ -25,6 +25,7 @@ export const C = {
   warn: "#ff6b5e",
   breath: "#d9a45b",
   sibilant: "#7f9fe8",
+  strain: "#ffb02e",
 };
 export const MID = (_: Editor) => HEAD + 90;
 /** pixels for 50 cents in the reduced view */
@@ -138,6 +139,15 @@ export function draw(g: CanvasRenderingContext2D, e: Editor) {
       g.strokeRect(b.x + 0.5, Math.min(mid - 2, mid - y) + 0.5, b.w - 2, Math.max(4, Math.abs(y) + 2));
     }
   } else if (e.flex) {
+    // where a note moved in time was sung
+    g.strokeStyle = C.dim;
+    g.setLineDash([3, 3]);
+    for (const n of e.notes()) {
+      if (!retimed(n) || n.srcStart > t1 || n.srcStart + n.srcLen < t0) continue;
+      const b = box(e, n);
+      g.strokeRect(e.x(n.srcStart) + 0.5, b.y + 0.5, Math.max(2, n.srcLen / e.spp) - 1, b.h - 1);
+    }
+    g.setLineDash([]);
     for (const n of shown) {
       const b = box(e, n);
       const on = e.sel.has(n.id);
@@ -148,6 +158,10 @@ export function draw(g: CanvasRenderingContext2D, e: Editor) {
       g.lineWidth = 1;
       g.strokeStyle = on ? C.frame : C.rim;
       g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+      if (strained(n)) {
+        g.fillStyle = C.strain;
+        g.fillRect(b.x + 1, b.y + b.h - 4, b.w - 2, 3);
+      }
     }
     curve(g, e, shown);
     for (const n of shown.filter((n) => e.sel.has(n.id)))

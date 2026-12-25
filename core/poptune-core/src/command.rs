@@ -22,11 +22,15 @@ pub enum Command {
     Correct { ids: Vec<String>, amount: i32 },
     /// Scale Quantize Q
     ScaleQuantize { ids: Vec<String> },
-    Move { ids: Vec<String>, by: i64 },
+    /// `around`: the sound on each side stretches or shortens as far as it takes (retime.rs); otherwise only the
+    /// touching notes give way
+    Move { ids: Vec<String>, by: i64, #[serde(default)] around: bool },
+    /// back to the time and the length sung
+    OriginalTime { ids: Vec<String> },
     /// edge: "start" | "end"
-    Resize { id: String, edge: String, by: i64 },
+    Resize { id: String, edge: String, by: i64, #[serde(default)] around: bool },
     /// Time Quantize Q
-    TimeQuantize { ids: Vec<String> },
+    TimeQuantize { ids: Vec<String>, #[serde(default)] around: bool },
     /// `at`: output sample
     Split { id: String, at: i64 },
     Join { ids: Vec<String> },
@@ -144,7 +148,13 @@ fn slide(p: &mut Project, by: i64, edit: &dyn Fn(&mut Vec<Note>, i64)) {
         edit(&mut v, d);
         valid(&v).then_some(v)
     };
-    let best = run(by).or_else(|| {
+    if let Some(v) = farthest(by, run) {
+        p.notes = v;
+    }
+}
+/// `run(by)`, or `run` of the largest part of `by` that it accepts.
+pub(crate) fn farthest<T>(by: i64, run: impl Fn(i64) -> Option<T>) -> Option<T> {
+    run(by).or_else(|| {
         let (mut ok, mut bad) = (0i64, by);
         while (bad - ok).abs() > 1 {
             let mid = ok + (bad - ok) / 2;
@@ -155,10 +165,7 @@ fn slide(p: &mut Project, by: i64, edit: &dyn Fn(&mut Vec<Note>, i64)) {
             }
         }
         run(ok)
-    });
-    if let Some(v) = best {
-        p.notes = v;
-    }
+    })
 }
 
 /// Moves the start of note `i` by `d`, its end staying; a touching neighbour follows.
@@ -269,7 +276,24 @@ pub fn apply(p: &mut Project, a: &Analysis, cmd: &Command) -> Result<(), String>
                 }
             }
         }
-        Command::Move { ids: s, by } => {
+        Command::Move { ids: s, by, around: true } => {
+            let sel = ids(s, p);
+            crate::retime::shift(p, &sel, *by, None);
+        }
+        Command::OriginalTime { ids: s } => {
+            let sel = ids(s, p);
+            if sel.len() == p.notes.len() {
+                for n in &mut p.notes {
+                    (n.start, n.len) = (n.src0(), n.srcl());
+                }
+            } else {
+                // twice: the first notes may have waited for the room the last ones held
+                for i in sel.iter().chain(&sel) {
+                    crate::retime::back(p, *i);
+                }
+            }
+        }
+        Command::Move { ids: s, by, .. } => {
             let sel = ids(s, p);
             let tl: Vec<bool> =
                 (0..p.notes.len()).map(|i| i > 0 && touches(&p.notes[i - 1], &p.notes[i], hop)).collect();
@@ -288,8 +312,12 @@ pub fn apply(p: &mut Project, a: &Analysis, cmd: &Command) -> Result<(), String>
                 }
             });
         }
-        Command::Resize { id, edge, by } => {
+        Command::Resize { id, edge, by, around } => {
             let i = p.notes.iter().position(|n| &n.id == id).ok_or("no such note")?;
+            if *around {
+                crate::retime::edge(p, i, edge == "start", *by);
+                return Ok(());
+            }
             if edge == "start" {
                 let t = i > 0 && touches(&p.notes[i - 1], &p.notes[i], hop);
                 slide(p, *by, &|v, d| move_start(v, t, i, d));
@@ -298,15 +326,22 @@ pub fn apply(p: &mut Project, a: &Analysis, cmd: &Command) -> Result<(), String>
                 slide(p, *by, &|v, d| move_end(v, t, i, d));
             }
         }
-        Command::TimeQuantize { ids: s } => {
+        Command::TimeQuantize { ids: s, around } => {
             let id = p.track.time_quantize.clone();
             if grid(&p.track, rate, &id).is_some() {
+                let mut last = None;
                 for i in ids(s, p) {
                     // from the original start, so that Strength can be moved back and forth
                     let from = p.notes[i].src0() as f64;
                     let to = from + (snap(&p.track, rate, &id, from) - from) * p.track.strength as f64 / 100.0;
                     let by = round_up(to) as i64 - p.notes[i].start;
-                    let one = Command::Move { ids: vec![p.notes[i].id.clone()], by };
+                    if *around {
+                        // the notes already on the grid stay on it
+                        crate::retime::shift(p, &[i], by, last);
+                        last = Some(i);
+                        continue;
+                    }
+                    let one = Command::Move { ids: vec![p.notes[i].id.clone()], by, around: false };
                     apply(p, a, &one)?;
                 }
             }

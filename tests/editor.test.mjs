@@ -337,6 +337,33 @@ T("C-42 drag left and right", async () => {
   await step(async () => drag(await place(2), 20, 0), (a, b) => { assert.equal(a[1].len, b[1].len + 4000); assert.equal(a[2].start, b[2].start + 4000); });
   await click(3);
   await step(() => p.keyboard.press("Alt+ArrowRight"), (a, b) => assert.equal(a[3].start, b[3].start + 441));
+  // further than half of the touching note: the hole before it gives the rest, nothing is crossed
+  await step(async () => drag(await place(2), -90, 0), (a, b, t) => {
+    assert.equal(a[2].start, b[2].start - 18000);
+    assert.equal(a[2].len, b[2].len);
+    assert.equal(a[1].len, Math.floor(b[1].len / 2));
+    assert.ok(a[1].start < b[1].start);
+    assert.deepEqual(a[0], b[0]);
+    assert.match(t, /Décalage\s*-0\.408 s/);
+    assert.match(t, /Note d'avant\s*50 %/);
+  });
+});
+T("C-56 back to the original time", async () => {
+  await id("C-10").selectOption("off");
+  await idle();
+  assert.equal(await id("C-56").count(), 0);
+  const was = await notes();
+  await drag(await place(2), -90, 0);
+  await drag(await place(4), 40, 0);
+  await p.evaluate(() => poptune.ed.select([]));
+  assert.match(await id("C-56").innerText(), /étirées : 3[^]*À écouter : 1/);
+  await click(2, "body", { button: "right" });
+  await step(() => p.locator('.float [data-item="time"]').click(), (a) => {
+    assert.deepEqual(a.slice(0, 4), was.slice(0, 4));
+    assert.equal(a[4].start, was[4].start + 8000);
+  });
+  await p.evaluate(() => { poptune.ed.set({ menu: null }); poptune.ed.select([]); });
+  await step(() => id("C-56").locator("button").click(), (a) => assert.deepEqual(a, was));
 });
 T("C-43 and C-44 drag the edges", async () => {
   await id("C-10").selectOption("off");
@@ -531,6 +558,11 @@ T("C-72 the note is heard while it is dragged", async () => {
   const n = (await notes())[0];
   near(l[0], n.len - 0.03 * R, 0.018 * R);
   assert.equal(l.at(-1), 0);
+  // not when it moves in time
+  await p.evaluate(() => void (loops.length = 0));
+  await drag(await place(3), 40, 0);
+  await drag(await place(3, "right"), 20, 0);
+  assert.ok((await p.evaluate(() => loops)).every((n) => n === 0));
 });
 T("C-74 peaks, and the sound follows every edit", async () => {
   await p.keyboard.press("Control+a");

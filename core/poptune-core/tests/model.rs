@@ -49,7 +49,7 @@ fn t_m1_random_commands() {
             let id = ids.first().cloned().unwrap_or_default();
             let by = r.next() * 2.0 - 1.0;
             let names = ["driftIn", "driftOut", "vibrato", "gain", "formant"];
-            let c = match if n < 4 { 17 } else { r.below(19) } {
+            let c = match if n < 4 { 17 } else { r.below(20) } {
                 0 => Command::Transpose { ids, by: (by * 30.0) as i32, keep: r.below(2) == 0 },
                 1 => Command::Fine { ids, by: by * 80.0, to: None },
                 2 => Command::Fine { ids, by: 0.0, to: Some(by * 60.0) },
@@ -60,9 +60,9 @@ fn t_m1_random_commands() {
                 6 | 7 => Command::Param { ids, name: names[r.below(5)].into(), by: by * 400.0, to: None },
                 8 => Command::Correct { ids, amount: (by.abs() * 100.0) as i32 },
                 9 => Command::ScaleQuantize { ids },
-                10 => Command::Move { ids, by: (by * 30000.0) as i64 },
-                11 => Command::Resize { id, edge: ["start", "end"][r.below(2)].into(), by: (by * 60000.0) as i64 },
-                12 => Command::TimeQuantize { ids },
+                10 => Command::Move { ids, by: (by * 30000.0) as i64, around: r.below(2) == 0 },
+                11 => Command::Resize { id, edge: ["start", "end"][r.below(2)].into(), by: (by * 60000.0) as i64, around: r.below(2) == 0 },
+                12 => Command::TimeQuantize { ids, around: r.below(2) == 0 },
                 13 => {
                     let n = &s.project.notes[k];
                     Command::Split { id, at: n.start + (r.next() * n.len as f64) as i64 }
@@ -84,6 +84,7 @@ fn t_m1_random_commands() {
                     Command::Draw { from, to: from + (r.below(3) * r.below(30_000)) as i64 }
                 }
                 18 => Command::Delete { ids },
+                19 => Command::OriginalTime { ids },
                 _ => Command::Propose { score: (0..10).map(|i| (i as f64 * 30000.0, 55.0 + i as f64)).collect() },
             };
             let name = format!("{c:?}").split([' ', '{']).next().unwrap().to_string();
@@ -115,7 +116,7 @@ fn t_m1_random_commands() {
         assert!(!s.undo());
         assert_eq!(serde_json::to_string(&s.project).unwrap(), serde_json::to_string(&p0).unwrap());
     }
-    assert!(done > 5000 && seen.len() == 18, "{done} done, {refused} refused, {seen:?}");
+    assert!(done > 5000 && seen.len() == 19, "{done} done, {refused} refused, {seen:?}");
 }
 
 #[test]
@@ -177,6 +178,65 @@ fn t_m2_time() {
     apply(&mut p, &a, &cmd(r#"{"op":"timeQuantize","ids":["n3"]}"#)).unwrap();
     assert_eq!(p.notes[2].start, 63075); // beat at 66150, half-way
     assert_eq!(p.notes[2].src0(), 60000);
+}
+/// 5.1b: what surrounds a moved note gives way, the held notes first.
+#[test]
+fn t_m2_time_around() {
+    // held, held, short (0.09 s), held; a consonant (0.05 s); held; then a silence and a last note
+    let (a, p0) = made(
+        &[(60.0, 10_000, 20_000), (62.0, 30_000, 20_000), (64.0, 50_000, 4_000), (65.0, 54_000, 20_000), (67.0, 76_205, 20_000), (60.0, 130_000, 20_000)],
+        200_000,
+    );
+    let at = |p: &Project| p.notes.iter().map(|n| (n.start, n.len)).collect::<Vec<_>>();
+    let mv = |i: usize, by: i64| Command::Move { ids: vec![format!("n{i}")], by, around: true };
+    let run = |c: &Command| {
+        let mut p = p0.clone();
+        apply(&mut p, &a, c).unwrap();
+        p.check().unwrap();
+        at(&p)
+    };
+    let was = at(&p0);
+    // earlier: the short note goes along, the held one before it gives; after a consonant the next note grows
+    let v = run(&mv(4, -6000));
+    assert_eq!(v, [was[0], (30_000, 14_000), (44_000, 4_000), (48_000, 20_000), (70_205, 26_000), was[5]]);
+    // once the nearest has given half of itself, the next one gives the rest
+    let v = run(&mv(4, -14_000));
+    assert_eq!(v[..3], [(10_000, 16_000), (26_000, 10_000), (36_000, 4_000)]);
+    // the silence takes its part, and the last note stays
+    let v = run(&mv(5, 9000));
+    assert_eq!((v[3], v[4], v[5]), ((54_000, 29_000), (85_205, 20_000), was[5]));
+    // it stops when nothing more can give, and never crosses a note
+    let v = run(&mv(2, -1_000_000));
+    assert_eq!(v[1].1, 20_000);
+    assert!(v[0].1 == 10_000 && v[0].0 >= 2_900, "{v:?}");
+    // there and back, in several gestures, leaves no trace
+    let mut p = p0.clone();
+    for by in [-14_000, 9_000, 9_000, -4_000] {
+        apply(&mut p, &a, &mv(4, by)).unwrap();
+    }
+    assert_eq!(at(&p), was);
+    // one note put back leaves the other where it was moved
+    apply(&mut p, &a, &mv(2, 3000)).unwrap();
+    apply(&mut p, &a, &mv(6, 3000)).unwrap();
+    apply(&mut p, &a, &Command::OriginalTime { ids: vec!["n2".into()] }).unwrap();
+    assert_eq!(at(&p)[..5], was[..5]);
+    assert_eq!(at(&p)[5], (133_000, 20_000));
+    apply(&mut p, &a, &cmd(r#"{"op":"resize","id":"n1","edge":"end","by":-3000}"#)).unwrap();
+    apply(&mut p, &a, &Command::OriginalTime { ids: p0.notes.iter().map(|n| n.id.clone()).collect() }).unwrap();
+    assert_eq!(at(&p), was);
+    // an edge: the note after the consonant gives way, the consonant keeps its length
+    let v = run(&cmd(r#"{"op":"resize","id":"n4","edge":"end","by":5000,"around":true}"#));
+    assert_eq!((v[3], v[4]), ((54_000, 25_000), (81_205, 15_000)));
+    // quantised one after the other, each start lands on its line and stays there
+    let mut p = p0.clone();
+    p.track = Track { bpm: 60.0, time_quantize: "1/16".into(), ..Default::default() };
+    apply(&mut p, &a, &cmd(r#"{"op":"timeQuantize","ids":["n2","n4","n5","n6"],"around":true}"#)).unwrap();
+    p.check().unwrap();
+    assert_eq!([1, 3, 4, 5].map(|i| p.notes[i].start), [33_075, 55_125, 77_175, 132_300]);
+    // two notes with one between them: it follows
+    let c = Command::Move { ids: vec!["n1".into(), "n4".into()], by: 2000, around: true };
+    let v = run(&c);
+    assert_eq!((v[0], v[3]), ((12_000, 20_000), (56_000, 20_000)));
 }
 #[test]
 fn t_m3_split_join() {

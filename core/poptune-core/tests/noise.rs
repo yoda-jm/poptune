@@ -91,7 +91,7 @@ fn t_n3_level() {
     assert_eq!(gains(&s), [0.0, -12.0]);
     // it follows the notes around it
     let id = s.project.notes.last().unwrap().id.clone();
-    s.apply(&Command::Move { ids: vec![id], by: 4410 }).unwrap();
+    s.apply(&Command::Move { ids: vec![id], by: 4410, around: false }).unwrap();
     let (a, b) = s.noise_spans()[1];
     assert!(a >= z[1].start && b > z[1].start + z[1].len - 10, "{a} {b}");
     s.apply(&Command::ResetAll).unwrap();

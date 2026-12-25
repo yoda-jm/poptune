@@ -67,6 +67,11 @@ export const centre = (n: Note) => n.pitch + n.fine + n.semi;
 export const lane = (n: Note) => Math.floor(centre(n) + 0.5);
 /** Cents from the lane. */
 export const dev = (n: Note) => 100 * (centre(n) - lane(n));
+/** How long the note is, as a share of what was sung. */
+export const stretch = (n: Note) => n.len / n.srcLen;
+export const retimed = (n: Note) => n.start !== n.srcStart || n.len !== n.srcLen;
+/** Stretched or shortened so much that it is worth a listen. */
+export const strained = (n: Note) => stretch(n) < 0.6 || stretch(n) > 1.7;
 export const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 export const pitchName = (m: number) => `${NAMES[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 2}`;
 export const black = (m: number) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);

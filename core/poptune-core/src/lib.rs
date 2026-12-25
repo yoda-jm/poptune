@@ -12,6 +12,7 @@ pub mod model;
 pub mod noise;
 pub mod propose;
 pub mod psola;
+pub mod retime;
 pub mod segment;
 pub mod session;
 pub mod sound;

@@ -2,7 +2,8 @@
 
 A free note-based pitch and timing editor for one voice or one instrument. It works like Flex Pitch in Logic Pro:
 the notes are found, shown on a keyboard grid with their pitch curve, and each one can be moved, tuned, stretched,
-split, joined or made louder. Breaths and sibilants are left as they were sung, and have their own level. The sound is really corrected, and the original file is never changed.
+split, joined or made louder. When a note is moved in time, the held notes and silences around it stretch or shorten, and the pitch stays.
+Breaths and sibilants are left as they were sung, and have their own level. The sound is really corrected, and the original file is never changed.
 
 **[Try it in your browser](https://yoda-jm.github.io/poptune/try/)** (nothing is uploaded) · [Presentation](https://yoda-jm.github.io/poptune/)
 

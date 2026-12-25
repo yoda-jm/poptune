@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { tr } from "./i18n.ts";
 import type { Editor } from "./store.ts";
 import type { Cmd, Note } from "./types.ts";
-import { NAMES } from "./types.ts";
+import { NAMES, retimed, strained } from "./types.ts";
 
 export const scales = (): [string, string][] => [
   ["major", tr("Majeure (ionien)")],
@@ -91,7 +91,7 @@ export function Inspector({ ed, analyse }: { ed: Editor; analyse: (r: [number, n
     return { n: v.length, gain: v.length ? Math.round(v.reduce((s, z) => s + (z.gain ?? 0), 0) / v.length) : 0 };
   };
   const [air, hiss] = [level("breath"), level("sibilant")];
-  const quantise = (track: Partial<typeof t>): Cmd => ({ op: "many", list: [ed.trackCmd(track), { op: "timeQuantize", ids: ids() }] });
+  const quantise = (track: Partial<typeof t>): Cmd => ({ op: "many", list: [ed.trackCmd(track), { op: "timeQuantize", ids: ids(), around: true }] });
   const head =
     sel.length === 0 ? tr("Aucune note sélectionnée") : sel.length === all.length ? tr("Toutes les notes sélectionnées ({0})", all.length) : sel.length === 1 ? tr("Une note sélectionnée") : tr("{0} notes sélectionnées", sel.length);
   return (
@@ -111,11 +111,20 @@ export function Inspector({ ed, analyse }: { ed: Editor; analyse: (r: [number, n
               </option>
             ))}
           </select>
-          <button data-id="C-22" title={tr("Quantifier le temps")} onClick={() => void ed.edit({ op: "timeQuantize", ids: ids() })}>
+          <button data-id="C-22" title={tr("Quantifier le temps")} onClick={() => void ed.edit({ op: "timeQuantize", ids: ids(), around: true })}>
             Q
           </button>
         </div>
         <Slider ed={ed} id="C-23" label={tr("Force")} value={t.strength} min={0} max={100} rest={100} cmd={(v) => quantise({ strength: v })} />
+        {some.some(retimed) && (
+          <div className="moved" data-id="C-56">
+            <span>
+              {tr("Notes déplacées ou étirées : {0}", some.filter(retimed).length)}
+              {some.some(strained) && <b title={tr("Raccourcies ou étirées de beaucoup : à vérifier à l'oreille. Elles portent un trait orange.")}>{tr("À écouter : {0}", some.filter(strained).length)}</b>}
+            </span>
+            <button onClick={() => void ed.edit({ op: "originalTime", ids: ids() })}>{tr("Remettre à leur place")}</button>
+          </div>
+        )}
       </section>
       <section>
         <h3>{tr("Quantifier sur la gamme")}</h3>

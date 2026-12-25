@@ -410,7 +410,7 @@ impl Ui {
                 }
             });
             if u.button("Q").clicked() {
-                s.send(Msg::Edit(Command::TimeQuantize { ids: ids.clone() }));
+                s.send(Msg::Edit(Command::TimeQuantize { ids: ids.clone(), around: false }));
             }
         });
         u.add_space(8.0);
@@ -981,14 +981,14 @@ impl Ui {
             }
             Some(Drag::Edge { id, left, from, at }) => {
                 let by = self.snap(v, *at as f64 + (q.x - from.x) as f64 * self.spp, free) - *at;
-                s.send(Msg::Preview(Command::Resize { id: id.clone(), edge: if *left { "start" } else { "end" }.into(), by }));
+                s.send(Msg::Preview(Command::Resize { id: id.clone(), edge: if *left { "start" } else { "end" }.into(), by, around: false }));
             }
             Some(Drag::Body { from, at, along_x, moved, .. }) => {
                 let d = q - *from;
                 if *moved || d.length() >= 3.0 {
                     *moved = true;
                     let c = if *along_x.get_or_insert(d.x.abs() > d.y.abs()) {
-                        Command::Move { ids, by: self.snap(v, *at as f64 + d.x as f64 * self.spp, free) - *at }
+                        Command::Move { ids, by: self.snap(v, *at as f64 + d.x as f64 * self.spp, free) - *at, around: false }
                     } else {
                         Command::Transpose { ids, by: (-d.y / self.lane).round() as i32, keep: m.alt }
                     };

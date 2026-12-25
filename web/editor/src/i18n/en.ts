@@ -128,4 +128,13 @@ export const en: Record<string, string> = {
   "Ouverture…": "Opening…",
   "Projet incomplet : {0} manque": "Incomplete project: {0} is missing",
   "Calcul du son…": "Rendering…",
+  "Décalage": "Shift",
+  "Note d'avant": "Note before",
+  "Note d'après": "Note after",
+  "Remettre à sa place dans le temps": "Set to original time",
+  "Tout remettre à sa place dans le temps": "Set all to original time",
+  "Notes déplacées ou étirées : {0}": "Notes moved or stretched: {0}",
+  "À écouter : {0}": "Worth a listen: {0}",
+  "Raccourcies ou étirées de beaucoup : à vérifier à l'oreille. Elles portent un trait orange.": "Shortened or stretched a lot: check them by ear. They carry an orange line.",
+  "Remettre à leur place": "Put them back",
 };

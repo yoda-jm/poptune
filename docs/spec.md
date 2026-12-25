@@ -247,6 +247,37 @@ consecutive anchors. Output length = source length; nothing can move outside `[0
   formant and time edits).
 - A segment with ratio 1 and source offset 0 is not processed (5.6).
 
+**5.1b Moving with what surrounds the note** (`retime.rs`; `Move` with `around`, sent by the web editor only; the
+plugin still moves notes as above) [O]. With the rule above, a note stops as soon as its direct neighbour can give
+no more, and sung syllables are often cut into short pieces. So the moved notes keep their length, and on each side:
+
+- the nearest held note or silence takes the change; once it has given all it can, the next one gives the rest;
+- a held note gives down to half and up to twice its sung length, and never goes under 0.12 s; a silence gives
+  down to 0.3 of its length and up to 3 times;
+- a note under 0.12 s (too short to be stretched well) and a hole under 0.15 s (a consonant) keep their length
+  and go along with the moved notes;
+- what an earlier move took is given back first, so that a move there and back leaves no trace;
+- nothing is crossed, and other selected notes are never stretched. The drag stops when everything has given.
+
+The same holds for an edge (C-43, C-44) and for time quantise (C-22), where the notes already on the grid stay on it.
+
+What it corrects, found on a real session: a note moved 0.3 s earlier emptied the breath before it (0.3 s to 0) and
+stretched the 18 ms hole after it to 0.32 s, heard as a buzz. The plugin still does this.
+
+`OriginalTime` puts notes back to the time and the length sung, by the same rules for the others.
+
+Measured on four sung parts (every note but the first and the last, moved alone):
+
+| Move | Reached before | Reached now | Notes whose start shifts, the moved one included |
+| --- | --- | --- | --- |
+| 0.15 s | 39 to 62 % | 100 % | 3 to 4 |
+| 0.3 s | 2 to 27 % | 100 % | 4 to 6 |
+
+Sound, on the same parts with a note moved by 0.15 or 0.25 s every 3 s or more: in the notes that were stretched,
+the median pitch error is 0.2 to 4 cents in every band of ratios with more than three notes, the count of
+clicks is that of the source to within one, and no hole gained a buzz. The worst cases (up to 45 cents, 3.7 dB) are
+notes under 0.35 s. Not judged by ear yet.
+
 ### 5.2 Centre pitch: semitone and fine
 
 - New centre of note `i`: `T = pitch + fine + semi`.
@@ -416,7 +447,7 @@ to the next one; the selected notes brighter with six round hotspots just outsid
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | C-40 | Select | Click a note: select it alone. Shift-click: add or remove. Drag on the background: rubber band. Click the background: deselect | - | - | Cmd-A / Ctrl+A: all; Shift-double-click the background: all | - | [3] |
 | C-41 | Drag vertically | Changes `semi` in whole semitones and sets `dev = 0` (the block snaps into the lane). All selected notes move together. With Alt held the deviation is kept [O] | +-24 semitones from the original [O] | "Position: bar.beat.div.tick / Pitch: D3" | Alt+up / Alt+down: one semitone [O] | 1 step | [A][F]; snap [?] Q-02 |
-| C-42 | Drag horizontally | Moves the note in time (5.1), with snap (C-10) | limits of 5.1 | same tag | Alt+left / Alt+right: one snap step [O] | 1 step | [A]; neighbours [?] Q-10 |
+| C-42 | Drag horizontally | Moves the note in time, the sound around it stretching or shortening (5.1b), with snap (C-10). A dashed frame shows where each note was sung; an orange line marks a note under 60 % or over 170 % of its sung length | limits of 5.1b | "Position", "Shift", and the length of the notes that gave way, before and after, in % | Alt+left / Alt+right: one snap step [O] | 1 step | [A]; neighbours [?] Q-10 |
 | C-43 | Drag left edge | Moves the note's start; its audio is stretched (5.1) | limits of 5.1 | "Position / Length" [O] | - | 1 step | [A]; [?] Q-11 |
 | C-44 | Drag right edge | Moves the note's end | limits of 5.1 | same | - | 1 step | [A][F]; [?] Q-11 |
 | C-45 | Hotspot upper left | Pitch Drift at the start: `driftIn`, 1 cent per pixel | -300..+300, 0 [O] | "Pitch Drift n" | Shift: 0.25 per pixel [O] | 1 step | [A][3]; values [?] Q-03, Q-04 |
@@ -430,6 +461,7 @@ to the next one; the selected notes brighter with six round hotspots just outsid
 | C-53 | Background shortcut menu | Set All to Perfect Pitch; Set All to Original Pitch; Reset All (every note back to its analysis values, positions included [O]) | - | - | Control-click / right-click | 1 step | [A]; Reset All [3], extent [?] Q-06 |
 | C-54 | Hotspots on several notes | Dragging a hotspot of one selected note applies the same change (delta) to all selected notes | per parameter | of the dragged note | - | 1 step | [O] [?] Q-21 |
 | C-55 | Delete key, Edit menu | The selected notes go away and their sound is no longer corrected, moved or stretched. Logic: users delete notes this way, and some report that artefacts remain afterwards; ours leaves the original sound | - | - | Delete, Backspace | 1 step | [3] logicprohelp.com t=113866 (search excerpt; page not readable) |
+| C-56 | Original time | In the note menu "Set to original time", in the background menu "Set all to original time", and in the inspector, under Time Quantize, a button with the number of notes moved or stretched and of those worth a listen (orange line) | - | - | - | 1 step | [O] |
 
 ### 6.5 Tools
 
@@ -453,7 +485,7 @@ is unknown (Q-15). Copying a note or its correction to another place: no source 
 | --- | --- | --- | --- | --- |
 | C-70 | Play / stop | Plays the rendered audio from the playhead | Space | [O] (Logic's transport) |
 | C-71 | Go to start | Playhead to the start, or to the start of the selection when there is one | Return / Enter | [O] |
-| C-72 | Preview while dragging | During C-41 and C-45..C-50, C-63, C-64 the dragged note is heard with the new value: it is re-rendered alone and looped until the button is released: the voice of the take with the correction in progress, its end melted into its start (30 ms, where the waves agree), and a 10 ms fade at every start, change and stop, so that nothing clicks. Holding a note without moving plays it too (Sound On Sound, March 2014). Time from a change to hearing it: <= 150 ms for a note of up to 2 s | - | [3] "heard while dragging"; loop [?] Q-20 |
+| C-72 | Preview while dragging | During C-41 and C-45..C-50, C-63, C-64 the dragged note is heard with the new value: it is re-rendered alone and looped until the button is released: the voice of the take with the correction in progress, its end melted into its start (30 ms, where the waves agree), and a 10 ms fade at every start, change and stop, so that nothing clicks. A note moved or stretched in time is not looped. Holding a note without moving plays it too (Sound On Sound, March 2014). Time from a change to hearing it: <= 150 ms for a note of up to 2 s | - | [3] "heard while dragging"; loop [?] Q-20 |
 | C-73 | Compare [O] | While held, playback is the original audio | hold O | [O], not in Flex Pitch |
 | C-74 | Peak warning [O] | A mark on the ruler where the render exceeds 0 dBFS | - | [O] |
 
