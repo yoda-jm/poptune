@@ -40,6 +40,13 @@ jobs:
       - run: Copy-Item app/target/release/poptune-app.exe PopTune.exe
       - name: Try it
         run: ./app/try.ps1 ./PopTune.exe
+      - run: |
+          Add-Type -AssemblyName System.Drawing
+          $m = [System.Drawing.Image]::FromFile("$pwd/trial/window.png")
+          $s = New-Object System.Drawing.Bitmap $m, 800, ([int](800 * $m.Height / $m.Width))
+          $s.Save("$pwd/trial/small.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/trial/small.jpg")); $n = 0
+          for ($i = 0; $i -lt $t.Length; $i += 3900) { "::notice title=picture$n::" + $t.Substring($i, [Math]::Min(3900, $t.Length - $i)); $n++ }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: tried-windows, path: trial }
@@ -75,6 +82,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: PopTune-mac }
       - run: sh app/try.sh PopTune.dmg
+      - run: |
+          sips -Z 800 -s format jpeg -s formatOptions 35 trial/window.png --out trial/small.jpg
+          base64 -i trial/small.jpg | tr -d '\n' | fold -w 3900 | awk '{print "::notice title=picture" NR-1 "::" $0}'
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "tried-${{ matrix.os }}", path: trial }

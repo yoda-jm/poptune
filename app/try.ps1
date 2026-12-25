@@ -13,8 +13,5 @@ $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
 $m.Save("$pwd/trial/window.png")
 Get-Content trial/result.txt
 "::notice::" + ((Get-Content trial/result.txt) -join "%0A")
-$small = New-Object System.Drawing.Bitmap $m, 1000, ([int](1000 * $b.Height / $b.Width))
-$small.Save("$pwd/trial/small.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
-"::notice title=picture::" + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/trial/small.jpg"))
 if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "it did not stop" }
 if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }

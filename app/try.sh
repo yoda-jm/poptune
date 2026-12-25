@@ -15,5 +15,4 @@ sleep 2
 screencapture -x trial/window.png || true
 cat trial/result.txt
 echo "::notice::$(awk '{printf "%s%%0A", $0}' trial/result.txt)"
-sips -Z 1000 -s format jpeg -s formatOptions 40 trial/window.png --out trial/small.jpg > /dev/null && echo "::notice title=picture::$(base64 -i trial/small.jpg | tr -d '\n')"
 wait $!
