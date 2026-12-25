@@ -31,3 +31,16 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
       - run: cargo test --release
+
+  plugin:
+    name: VST3 plugin, Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: plugin/vst3
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libgl-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-dri2-0-dev libxcb-icccm4-dev libxcursor-dev libxkbcommon-dev libxkbcommon-x11-dev
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked

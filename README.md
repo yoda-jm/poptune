@@ -14,7 +14,7 @@ split, joined or made louder. The sound is really corrected, and the original fi
 | --- | --- | --- |
 | **Core**: finds the notes, corrects the sound, exports WAV and MIDI. Rust, no dependency on a system or a screen. | [`core/`](core) | works |
 | **Web editor**: the interface, which calls the core compiled for the browser. | [`web/`](web) | works |
-| **Plugin**: for Ardour first, and for Audacity as far as it allows. | [`plugin/`](plugin) | Ardour: opens a region and brings it back corrected |
+| **Plugin**: for Ardour first, and for Audacity as far as it allows. | [`plugin/`](plugin) | prototype: a VST3 effect that shows and corrects the notes in Ardour on Linux |
 
 ### Core
 
@@ -49,9 +49,12 @@ are folders in `projects/`; without it, they are kept in the browser. To put the
 
 ### Plugin
 
-Two Ardour scripts: one opens the selected region in the editor, the other puts the corrected sound in its place, with undo.
+An effect for a voice track in Ardour: it keeps the voice while the track plays, shows its notes in its window and plays them
+corrected. The corrections are saved in the Ardour session. Prototype, Linux only for now.
 
-    node plugin/ardour/install.mjs
+    node plugin/vst3/install.mjs
+
+Two Ardour scripts do without it: one opens the selected region in the web editor, the other brings it back corrected.
 
 [`plugin/README.md`](plugin/README.md) explains how to use them, what Ardour and Audacity really allow, and what comes next.
 
