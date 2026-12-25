@@ -1,0 +1,15 @@
+[package]
+name = "poptune-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "poptune"
+path = "src/main.rs"
+
+[dependencies]
+poptune-core = { path = "../poptune-core" }
+serde_json = "1"
+sha2 = "0.10"
+serde = "1"

@@ -1,0 +1,13 @@
+[package]
+name = "poptune-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+poptune-core = { path = "../../core/poptune-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

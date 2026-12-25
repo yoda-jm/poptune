@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PopTune : écoute à l'aveugle</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f6f8f7, #141b1a); --card: light-dark(#fff, #202a28); --line: light-dark(#d3dcd9, #384643); --dim: light-dark(#5a6b67, #9aaba7); --on: #1f7d6d; }
+body { margin: 0 auto; max-width: 720px; padding: 24px 16px 60px; background: var(--bg); font: 16px/1.5 system-ui, sans-serif; }
+h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 20px; margin: 36px 0 4px; } p { margin: 4px 0 12px; } .dim { color: var(--dim); }
+.item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.item header { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: inherit; cursor: pointer; min-height: 40px; }
+button.on { background: var(--on); color: #fff; border-color: var(--on); } button.play { min-width: 92px; }
+:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+textarea { width: 100%; min-height: 130px; box-sizing: border-box; font: 14px/1.4 ui-monospace, monospace; }
+#foot { margin-top: 32px; }
+</style>
+<h1>Écoute à l'aveugle</h1>
+<p>Au casque de préférence. Les versions sont mélangées, et au même volume. Les réponses restent dans ce navigateur.</p>
+<h2>1. Laquelle a été corrigée ?</h2>
+<p class="dim">Une version est la prise d'origine, l'autre a toutes ses notes remises à la hauteur juste.</p>
+<div id="first"></div>
+<h2>2. Laquelle sonne le mieux ?</h2>
+<p class="dim">Tout l'extrait est transposé, par trois méthodes différentes. Choisir la plus naturelle.</p>
+<div id="second"></div>
+<div id="foot"><button id="done">Voir le résultat</button><div id="result" hidden></div></div>
+<script>
+const D = /*DATA*/null, KEY = "poptune-ecoute-1";
+let A = {};
+try { A = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+const audio = new Audio();
+let now = null;
+const play = (b, src) => {
+  const same = now === b && !audio.paused;
+  audio.pause();
+  if (now) now.classList.remove("on");
+  if (same) return;
+  now = b; b.classList.add("on"); audio.src = src; audio.play();
+};
+audio.onended = () => now?.classList.remove("on");
+const el = (t, p, c = []) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
+function choice(k, name, opts) {
+  const row = el("div", { className: "row" }, [el("span", { textContent: name })]);
+  opts.forEach(([v, l]) => {
+    const b = el("button", { textContent: l, className: A[k] === v ? "on" : "" });
+    b.setAttribute("aria-pressed", A[k] === v);
+    b.onclick = () => {
+      A[k] = v;
+      try { localStorage.setItem(KEY, JSON.stringify(A)); } catch {}
+      for (const x of row.querySelectorAll("button")) { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }
+    };
+    row.append(b);
+  });
+  return row;
+}
+const listen = (l, src) => { const b = el("button", { textContent: "▶ " + l, className: "play" }); b.onclick = () => play(b, src); return b; };
+D.first.forEach((q, i) => first.append(el("div", { className: "item" }, [
+  el("header", {}, [el("b", { textContent: `${i + 1}. ${q.who}` })]),
+  el("div", { className: "row" }, q.v.map(([, s], j) => listen("AB"[j], s))),
+  choice("a" + i, "Corrigée :", [[0, "A"], [1, "B"], [-1, "Je n'entends pas"]]),
+  choice("d" + i, "Entends-tu un défaut ?", [["n", "Non"], ["A", "Dans A"], ["B", "Dans B"]]),
+])));
+D.second.forEach((q, i) => second.append(el("div", { className: "item" }, [
+  el("header", {}, [el("b", { textContent: `${i + 1}. ${q.who}` }), el("span", { className: "dim", textContent: `${q.shift > 0 ? "+" : "−"}${Math.abs(q.shift)} demi-ton${Math.abs(q.shift) > 1 ? "s" : ""}` })]),
+  el("div", { className: "row" }, [listen("Original", q.ref), ...q.v.map(([, s], j) => listen("ABC"[j], s))]),
+  choice("b" + i, "La meilleure :", [[0, "A"], [1, "B"], [2, "C"], [-1, "Pareil"]]),
+])));
+done.onclick = () => {
+  const N = { poptune: "PopTune", rubberband: "Rubber Band", world: "WORLD" };
+  const right = D.first.filter((q, i) => A["a" + i] >= 0 && q.v[A["a" + i]][0] === "corrige").length;
+  const said = D.first.filter((_, i) => A["a" + i] !== undefined).length;
+  const flaw = D.first.flatMap((q, i) => (["A", "B"].includes(A["d" + i]) ? [`${q.who} à ${q.at} s (${q.v["AB".indexOf(A["d" + i])][0] === "corrige" ? "corrigée" : "originale"})`] : []));
+  const n = {};
+  const best = D.second.flatMap((q, i) => { const a = A["b" + i]; if (a === undefined) return []; const w = a < 0 ? "pareil" : N[q.v[a][0]]; n[w] = (n[w] || 0) + 1; return [`${q.who} ${q.shift > 0 ? "+" : ""}${q.shift} : ${w}`]; });
+  const text = [`Version corrigée reconnue : ${right} sur ${said} réponses`, `Défauts entendus : ${flaw.join(", ") || "aucun"}`, `Préférées : ${Object.entries(n).map(([k, v]) => `${k} ${v}`).join(", ") || "aucune réponse"}`, ...best].join("\n");
+  result.hidden = false;
+  result.replaceChildren(el("p", { textContent: "À recopier dans la conversation :" }), el("textarea", { value: text, readOnly: true, onfocus() { this.select(); } }));
+};
+</script>
+</html>

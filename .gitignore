@@ -1,0 +1,11 @@
+refs/
+node_modules/
+dist/
+.venv/
+*.wav
+*.aif
+target/
+.toolchain/
+web/editor/src/gen/
+projects/
+listening/
