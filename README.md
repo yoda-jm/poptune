@@ -38,6 +38,9 @@ project (`--engine`, or "Method" in the editor's Track panel):
     npm run build        # the core for the browser, then the editor
     npm start            # http://127.0.0.1:5190, this computer only
 
+To open it from a phone on the same network, see the options `--lan`, `--cert` and `--key` at the top of
+`web/server/server.mjs` (HTTPS, private addresses only, no password).
+
 The first build downloads Rust's standard library for the browser into `.toolchain/` (checksum verified).
 
 `web/editor/dist` is a static site that works under any path. Next to the small local server (`web/server`), projects
