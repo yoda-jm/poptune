@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node web/server/server.mjs",
     "build": "sh scripts/wasm.sh && tsc -p web/editor && npm run build -w @poptune/editor",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.61.0",

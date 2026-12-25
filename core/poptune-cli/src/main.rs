@@ -178,9 +178,11 @@ fn run() -> R<()> {
             let bytes = load(&src)?;
             let snd = sound::read(&bytes)?;
             let mut s = Session::new(snd.pcm, snd.rate, a.num("--fmin")?, a.num("--fmax")?);
-            s.project.audio.path = src.to_string_lossy().into();
             s.project.audio.sha256 = hash(&bytes);
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            // a sound that is already in the folder is named from there: the folder can move, and the editor opens it
+            let own = std::fs::canonicalize(&dir).ok().and_then(|d| src.strip_prefix(d).ok().map(Path::to_path_buf));
+            s.project.audio.path = own.as_ref().unwrap_or(&src).to_string_lossy().into();
             save(&dir.join("analysis.json"), &to_json(&s.analysis))?;
             store(&dir, &s)
         }

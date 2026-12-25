@@ -14,7 +14,7 @@ split, joined or made louder. The sound is really corrected, and the original fi
 | --- | --- | --- |
 | **Core**: finds the notes, corrects the sound, exports WAV and MIDI. Rust, no dependency on a system or a screen. | [`core/`](core) | works |
 | **Web editor**: the interface, which calls the core compiled for the browser. | [`web/`](web) | works |
-| **Plugin**: for Ardour first, and for Audacity as far as it allows. | [`plugin/`](plugin) | studied, not written |
+| **Plugin**: for Ardour first, and for Audacity as far as it allows. | [`plugin/`](plugin) | Ardour: opens a region and brings it back corrected |
 
 ### Core
 
@@ -49,7 +49,11 @@ are folders in `projects/`; without it, they are kept in the browser. To put the
 
 ### Plugin
 
-[`plugin/README.md`](plugin/README.md) says what Ardour and Audacity really allow for a note editor, and the plan.
+Two Ardour scripts: one opens the selected region in the editor, the other puts the corrected sound in its place, with undo.
+
+    node plugin/ardour/install.mjs
+
+[`plugin/README.md`](plugin/README.md) explains how to use them, what Ardour and Audacity really allow, and what comes next.
 
 ## Tests
 
