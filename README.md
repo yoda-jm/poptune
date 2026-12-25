@@ -5,11 +5,11 @@ the notes are found, shown on a keyboard grid with their pitch curve, and each o
 split, joined or made louder. When a note is moved in time, the held notes and silences around it stretch or shorten, and the pitch stays.
 Breaths and sibilants are left as they were sung, and have their own level. The sound is really corrected, and the original file is never changed.
 
-**[Try it in your browser](https://yoda-jm.github.io/poptune/try/)** (nothing is uploaded) · [Presentation](https://yoda-jm.github.io/poptune/)
+**[Try it in your browser](https://yoda-jm.github.io/poptune/try/)** (nothing is uploaded) · **[Download for Mac and Windows](https://github.com/yoda-jm/poptune/releases/tag/app-v0.1.0)** · [Presentation](https://yoda-jm.github.io/poptune/)
 
 ![The editor on a synthetic voice](site/images/editor.png)
 
-## Three parts
+## Three parts, and an application
 
 | Part | Folder | State |
 | --- | --- | --- |
@@ -50,6 +50,16 @@ are folders in `projects/`; without it, they are kept in the browser. To put the
 - or from its source: `mount(element, { disk, project, lang })` in `web/editor/src/mount.tsx`, where `disk` is an
   object with `list`, `get` and `put` that keeps the projects wherever the application wants. The style sheet
   is made for a whole page, and there is one editor per page.
+
+### Application for Mac and Windows
+
+`app/` puts the web editor in a window of its own with [Tauri](https://tauri.app): one `PopTune.exe` or one `PopTune.dmg` of a few MB,
+drawn by the browser that comes with the system (WebView2, WebKit). The projects are folders in `Music/PopTune`. It is not signed
+with a paid certificate: [`app/README.md`](app/README.md) says how to open it the first time.
+
+GitHub builds it (`.github/workflows/app.yml`) and tries it in its real window on Windows and on Intel and Apple Silicon Macs
+(`app/selftest.js`). A tag `app-v...` publishes it. To build it on your own system: `npm run build`, then
+`npx @tauri-apps/cli build` in `app/`.
 
 ### Plugin
 
