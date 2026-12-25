@@ -24,6 +24,8 @@ export const en: Record<string, string> = {
   "Joindre les notes": "Join notes",
   "Exporter les notes en MIDI": "Export the notes as MIDI",
   "Télécharger le WAV": "Download WAV",
+  "Enregistrer le WAV": "Save WAV",
+  "Ouvrir le dossier des projets": "Open the projects folder",
   "Exporter le son corrigé": "Export the corrected sound",
   "Fermer le projet": "Close the project",
   "Fonctions": "Functions",

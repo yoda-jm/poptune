@@ -7,6 +7,10 @@ export interface Disk {
   put(name: string, part: string, body: Blob): Promise<boolean>;
   /** absent: projects are removed elsewhere */
   remove?(name: string): Promise<void>;
+  /** asks where to save an export; absent: it is downloaded */
+  save?(name: string, body: Uint8Array): Promise<void>;
+  /** shows the projects in the file manager */
+  folder?(): Promise<void>;
 }
 const once = (part: string) => /^(source|renders)\b/.test(part);
 
@@ -83,8 +87,28 @@ export class BrowserDisk implements Disk {
   }
 }
 
-/** The local server when it answers, else this browser. */
+type Invoke = <T>(command: string, args?: unknown, options?: { headers: Record<string, string> }) => Promise<T>;
+/** The desktop application (app/): a folder of this computer. */
+export class AppDisk implements Disk {
+  constructor(private invoke: Invoke) {}
+  list = () => this.invoke<{ name: string; time: number }[]>("list");
+  async get(name: string, part: string) {
+    if (!(await this.invoke<boolean>("exists", { name, part }))) return null;
+    return new Blob([await this.invoke<ArrayBuffer>("get", { name, part })]);
+  }
+  async put(name: string, part: string, body: Blob) {
+    // a render is saved where the person says
+    if (part.startsWith("renders/")) return true;
+    return this.invoke<boolean>("put", new Uint8Array(await body.arrayBuffer()), { headers: { name: encodeURIComponent(name), part } });
+  }
+  save = (name: string, body: Uint8Array) => this.invoke<void>("save", body, { headers: { name: encodeURIComponent(name) } });
+  folder = () => this.invoke<void>("folder");
+}
+
+/** The application, the local server when it answers, else this browser. */
 export async function findDisk(): Promise<Disk> {
+  const app = (globalThis as { __TAURI__?: { core: { invoke: Invoke } } }).__TAURI__;
+  if (app) return new AppDisk(app.core.invoke);
   const s = new ServerDisk();
   return s.list().then(() => s, () => new BrowserDisk());
 }

@@ -509,12 +509,17 @@ export class Editor {
       const b = await this.engine.export(24);
       let i = 1;
       while (!(await this.put(this.name, `renders/${this.name}-${i}.wav`, b as BlobPart))) i++;
-      download(`${this.name}-${i}.wav`, b, "audio/wav");
+      await this.give(`${this.name}-${i}.wav`, b, "audio/wav");
     });
   }
   async midiFile() {
     await this.chain;
-    download(`${this.name}.mid`, await this.engine.midi(), "audio/midi");
+    await this.give(`${this.name}.mid`, await this.engine.midi(), "audio/midi");
+  }
+  private async give(name: string, b: Uint8Array, type: string) {
+    const d = await this.disk;
+    if (d.save) await d.save(name, b);
+    else download(name, b, type);
   }
   async close() {
     await this.chain;

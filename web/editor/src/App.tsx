@@ -75,6 +75,8 @@ function Menu({ id, label, items, title }: { id: string; label: ReactNode; items
   );
 }
 
+/** in the desktop application, an export is saved rather than downloaded */
+const inApp = "__TAURI__" in globalThis;
 function MenuBar({ lang }: { lang: () => void }) {
   const p = ed.project!;
   const toggle = (id: string, icon: string, title: string, on: boolean, act: () => void) => (
@@ -203,7 +205,7 @@ function MenuBar({ lang }: { lang: () => void }) {
         <input data-id="C-13" aria-label={tr("Zoom vertical")} type="range" min={6} max={40} step="any" value={ed.laneH} onChange={(e) => ed.zoomY(Number(e.target.value) / ed.laneH)} />
       </span>
       <button data-id="C-91" className="main" title={tr("Exporter le son corrigé")} disabled={!!ed.busy} onClick={() => void ed.renderFile()}>
-        <Icon n="download" /> {tr("Télécharger le WAV")}
+        <Icon n="download" /> {inApp ? tr("Enregistrer le WAV") : tr("Télécharger le WAV")}
       </button>
     </header>
   );
@@ -308,7 +310,8 @@ function Start({ lang }: { lang: () => void }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [remove, setRemove] = useState<((name: string) => Promise<void>) | null>(null);
-  const load = () => ed.disk.then((d) => (setRemove(() => d.remove?.bind(d) ?? null), d.list())).then(setList, () => setList([]));
+  const [folder, setFolder] = useState<(() => Promise<void>) | null>(null);
+  const load = () => ed.disk.then((d) => (setFolder(() => d.folder ?? null), setRemove(() => d.remove?.bind(d) ?? null), d.list())).then(setList, () => setList([]));
   useEffect(() => void load(), []);
   return (
     <main
@@ -373,6 +376,7 @@ function Start({ lang }: { lang: () => void }) {
           {remove && <p className="dim">{tr("Les projets sont gardés dans ce navigateur : effacer ses données les supprime.")}</p>}
         </>
       )}
+      {folder && <button onClick={() => void folder()}>{tr("Ouvrir le dossier des projets")}</button>}
       <button className="lang" onClick={() => (setLanguage(language() === "fr" ? "en" : "fr"), lang())}>
         {language() === "fr" ? "English" : "Français"}
       </button>
